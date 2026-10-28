@@ -9,6 +9,9 @@ jobs:
       - uses: actions/checkout@v4
       - name: Build using only the committed runtime installer and Windows wheelhouse
         shell: cmd
+        env:
+          # A nonexistent shared pytest root must not affect our private --basetemp.
+          PYTEST_DEBUG_TEMPROOT: C:\SftpSync-Unused-Shared-Pytest-Root
         run: build.bat --ci
       - name: Validate packaged offline installation and service
         shell: powershell

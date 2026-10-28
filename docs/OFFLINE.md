@@ -23,6 +23,7 @@ The build kit includes the compiler requirements; the runtime release contains a
 | Missing runtime/manifest/installer/wheels | Extract the entire OfflineKit ZIP. GitHub source-only copies must include the committed runtime binaries. |
 | Checksum failed | Re-extract a clean kit. Do not download arbitrary replacement files or disable verification. |
 | Windows Python installer exit code | Read `logs\python-install.log`. Target must be writable; same-version existing installations can affect per-user installer behavior. A requested reboot (3010) needs a restart before retry. |
+| Tests fail with WinError 5 under `Temp\pytest-of-...` | Update the repository and rerun build.bat. Each build now uses its own `logs\build-work-<id>` temporary workspace and explicit pytest base directory. No profile-folder ACL changes are needed. |
 | Access denied while building | Extract to `C:\SftpSyncBuild` or another writable local directory, not Program Files. Close any process holding `.venv-offline`. |
 | Missing pip/package/module | Inspect the failing step in `logs\build-latest.log`; wheelhouse and lock file must belong to the same snapshot. |
 | Compiled app/runtime missing in setup | Build has not succeeded, or you copied only the EXE. Use the full deployment ZIP. |
