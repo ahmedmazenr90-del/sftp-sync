@@ -1,12 +1,14 @@
 # Validation and Windows acceptance
 
+See [Windows CI results](RELEASE-VALIDATION.md) for the successful compiled build and service lifecycle checks. The checklist below also includes production-machine checks that CI does not cover.
+
 ## Executed in development
 
 Linux, Python 3.12, Paramiko 5.1.0. The original engine/integration suite had 31 passing tests; current totals are recorded in TEST-RESULTS.txt. Run `python -m pytest -q` from the repository root. Automated tests cover copy idempotency, source retention on conflicts/corruption, verified move backup, backup failure and timestamp retry, source mutation, local symlink escape, unsafe Windows names, nested download, crash-after-rename recovery, recent-file deferral, overlapping root rejection, exclusive commits, mirror quarantine/limits/empty-source guard, credential review alerts, missing destination recreation and cancellation.
 
 Loopback integration starts a real Paramiko SSH/SFTP server with password authentication. It verifies missing remote directories, upload and download moves with content readback, and rejection of a mismatched host fingerprint. It does not substitute for testing the actual provider's SFTP server implementation.
 
-## Windows release gate (not yet executed)
+## Windows release gate (CI subset verified; target-server checks remain)
 
 - [ ] Run `build.bat` on a clean Windows x64 builder using the bundled offline Python 3.13.12 runtime. Preserve complete test and PyInstaller output.
 - [ ] Check the packaged executable starts without Python installed on a clean target; inspect antivirus/code-signing requirements.

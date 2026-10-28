@@ -2,7 +2,9 @@
 
 **Version 0.2.0.** Start with [START-HERE.txt](START-HERE.txt). The repository now carries the **actual Python 3.13.12 x64 installer and all 22 Windows dependency wheels**, including the compiler and test dependencies. Build and installation use no package-index access. Python does not need to be installed beforehand.
 
-**Status:** source/build kit with verified asset hashes and automated engine/SFTP tests. This environment is Linux: the Windows application EXEs have **not** been compiled or executed here. `build.bat` performs compilation on Windows and refuses to produce a deployment release until its source tests and both compiled self-tests pass. Windows CI additionally installs the packaged service and tests restart/removal when the workflow is run in GitHub.
+**Windows CI verified:** [run 40683133187 passed](https://github.com/ahmedmazenr90-del/sftp-sync/actions/runs/40683133187). Both EXEs compiled, all 39 tests and compiled self-tests passed, and packaged service installation/start/restart/removal passed on Windows Server 2022 x64. [Download the compiled offline deployment artifact](https://github.com/ahmedmazenr90-del/sftp-sync/actions/runs/40683133187/artifacts/12814046216). See [validation evidence and remaining production checks](docs/RELEASE-VALIDATION.md).
+
+The source checkout does not contain precompiled application EXEs; download the artifact to install without building. Extract the downloaded artifact ZIP, then extract its included deployment ZIP and run `setup.bat`, `test.bat`, and `manage.bat`.
 
 ## Which batch file do I run?
 

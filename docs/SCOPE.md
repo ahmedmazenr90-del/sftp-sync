@@ -20,11 +20,11 @@
 | SSH lifecycle | Host pinning, encrypted secrets, key generation helper, controlled manual rotation |
 | Automatic renewal | Not generic: provider/CA-specific API integration required |
 | Resource use | Serial jobs, 1 MiB buffers; no measured production resource guarantee |
-| Deployment | Offline Python installer, 22 hash-locked Windows wheels, folder/single-EXE build, setup/upgrade/uninstall, smoke tests and Windows CI; Windows execution pending |
+| Deployment | Offline Python installer, 22 hash-locked Windows wheels, folder/single-EXE build, setup/upgrade/uninstall, smoke tests and Windows CI; Windows Server 2022 CI verified; production checks remain |
 
 ## Explicit limitations
 
-- Not yet production-certified. No Windows execution occurred in the development environment; follow acceptance before cutover.
+- Not yet production-certified. Windows Server 2022 CI passed build, compiled self-tests and service installation/start/restart/removal; complete remaining acceptance checks on your server.
 - No automatic overwrite/version replacement: changed files at the same destination name conflict. Use timestamped copy or unique producer filenames.
 - No two-way conflict resolution, remote-to-remote jobs, remote backup destination, partial byte resume, bandwidth limits, cron, notification integrations or Windows MSI wizard.
 - Local/remote metadata permissions and modification times are not preserved. Business payload contents are verified, not filesystem metadata.

@@ -1,2 +1,5 @@
-......................................                                   [100%]
-38 passed in 3.07s
+Windows Server 2022 x64 / Python 3.13.12: 39 passed in 5.54s
+Compiled folder EXE: PASS
+Compiled one-file EXE: PASS
+Packaged service install/start/restart/self-test/removal: PASS
+Workflow: https://github.com/ahmedmazenr90-del/sftp-sync/actions/runs/40683133187
