@@ -10,16 +10,32 @@ def fingerprint(key):
     return 'SHA256:'+base64.b64encode(hashlib.sha256(key.asbytes()).digest()).decode().rstrip('=')
 
 
+def create_client(server):
+    """Use the same explicitly selected host-key behavior for tests and transfers."""
+    import paramiko
+    client=paramiko.SSHClient()
+    mode=server.get('host_key_mode','pinned')
+    if mode=='automatic':
+        # No persistent cache: rotated keys are accepted on each new connection.
+        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
+    elif mode=='pinned':
+        expected=server.get('fingerprint','')
+        if not expected.startswith('SHA256:'):
+            raise ValueError('Pinned mode requires a trusted SHA256 fingerprint')
+        class Pinned(paramiko.MissingHostKeyPolicy):
+            def missing_host_key(self,client,hostname,key):
+                if fingerprint(key)!=expected:
+                    raise paramiko.SSHException('Host fingerprint mismatch')
+        client.set_missing_host_key_policy(Pinned())
+    else:
+        raise ValueError('Invalid server verification mode')
+    return client
+
+
 class Remote:
     def __init__(self, server, root, unprotect):
         import paramiko
-        self.client = paramiko.SSHClient()
-        expected = server['fingerprint']
-        class Pinned(paramiko.MissingHostKeyPolicy):
-            def missing_host_key(self, client, hostname, key):
-                if fingerprint(key) != expected:
-                    raise paramiko.SSHException('Host fingerprint mismatch')
-        self.client.set_missing_host_key_policy(Pinned())
+        self.client = create_client(server)
         try:
             self.client.connect(server['host'],port=int(server.get('port',22)),username=server['username'],
                 password=unprotect(server['password']) if server.get('password') else None,

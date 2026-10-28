@@ -15,6 +15,7 @@ from sftpsync.remote import Remote, fingerprint
 def server(tmp_path):
     root=tmp_path/'sftp'; root.mkdir()
     key=paramiko.RSAKey.generate(2048)
+    key_box=[key]
     class Auth(paramiko.ServerInterface):
         def check_auth_password(self,user,password):
             return paramiko.AUTH_SUCCESSFUL if (user,password)==('test','test-only') else paramiko.AUTH_FAILED
@@ -63,12 +64,16 @@ def server(tmp_path):
             try: sock,_=listener.accept()
             except socket.timeout: continue
             except OSError: break
-            t=paramiko.Transport(sock); transports.append(t); t.add_server_key(key)
+            t=paramiko.Transport(sock); transports.append(t); t.add_server_key(key_box[0])
             t.set_subsystem_handler('sftp',paramiko.SFTPServer,Files)
             try: t.start_server(server=Auth())
             except (EOFError,ConnectionError,paramiko.SSHException): t.close()
     thread=threading.Thread(target=serve,daemon=True); thread.start()
     config={'host':'127.0.0.1','port':listener.getsockname()[1],'username':'test','password':'test-only','fingerprint':fingerprint(key)}
+    def rotate():
+        key_box[0]=paramiko.RSAKey.generate(2048)
+        return fingerprint(key_box[0])
+    config['rotate_key']=rotate
     yield config,root
     stop.set(); listener.close()
     for t in transports: t.close()
@@ -103,3 +108,29 @@ def test_discover_host_fingerprint_without_credentials(server):
     assert result['fingerprint']==config['fingerprint']
     assert result['algorithm']=='ssh-rsa'
     assert result['bits']==2048
+
+
+def test_automatic_accepts_new_and_rotated_keys_without_fingerprint(server):
+    config,root=server
+    config['host_key_mode']='automatic'
+    old=config.pop('fingerprint')
+    connection=Remote(config,'/automatic',lambda value:value); connection.close()
+    assert config['rotate_key']()!=old
+    connection=Remote(config,'/automatic',lambda value:value); connection.close()
+
+
+def test_automatic_still_requires_correct_password(server):
+    config,root=server
+    config.update(host_key_mode='automatic',password='incorrect')
+    with pytest.raises(paramiko.AuthenticationException):
+        Remote(config,'/',lambda value:value)
+
+
+def test_validation_requires_a_pin_only_for_pinned_mode():
+    from sftpsync.core import validate
+    config={'servers':[{'id':'s','host':'example','username':'user','password':'encrypted','host_key_mode':'automatic'}],'jobs':[]}
+    validate(config)
+    config['servers'][0]['host_key_mode']='pinned'
+    with pytest.raises(ValueError): validate(config)
+    config['servers'][0]['host_key_mode']='invalid'
+    with pytest.raises(ValueError): validate(config)

@@ -11,12 +11,13 @@ from .security import data_root, protect, unprotect
 
 class UI:
     def __init__(self, smoke_test=False):
+        self.smoke_test=smoke_test
         self.store = Store(data_root()); self.cfg = self.store.config()
         self.root = tk.Tk(); self.root.title('SFTP Sync — Management'); self.root.geometry('1100x720')
         self.status = tk.StringVar(value='Configure servers, then jobs. Changes apply on the next service scan.')
         ttk.Label(self.root,text='SFTP Sync',font=('Segoe UI',22,'bold')).pack(anchor='w',padx=20,pady=12)
         self.tabs = ttk.Notebook(self.root); self.tabs.pack(fill='both',expand=True,padx=20,pady=10)
-        self.servers = self.page('Servers',('id','host','port','username','fingerprint'))
+        self.servers = self.page('Servers',('id','host','port','username','host_key_mode'))
         self.jobs = self.page('Transfer jobs',('id','server','direction','mode','enabled','local','remote'))
         self.history = self.page('History',('at','job','event','detail'))
         self.health = self.page('Health',('job','at','ok','detail'))
@@ -66,7 +67,7 @@ class UI:
         for tree,rows in [(self.servers,self.cfg['servers']),(self.jobs,self.cfg['jobs']),(self.history,self.store.history()),(self.health,health)]:
             tree.delete(*tree.get_children())
             for r in rows:
-                tree.insert('', 'end',values=[r.get(k,'') for k in tree['columns']])
+                tree.insert('', 'end',values=[r.get(k,'pinned' if k=='host_key_mode' else '') for k in tree['columns']])
     def remove(self,kind,tree):
         ident = self.selected(tree)
         if not ident or not messagebox.askyesno('Remove','Remove selected configuration? Files will remain.'):
@@ -80,15 +81,17 @@ class UI:
             messagebox.showerror('Configuration',str(e)); return False
     def form(self,title,fields,initial,save,extras=None):
         dialog = tk.Toplevel(self.root); dialog.title(title); dialog.geometry('780x680'); dialog.grab_set()
-        values = {}
+        values = {}; controls={}
         for i,(key,label,choices,secret) in enumerate(fields):
-            ttk.Label(dialog,text=label).grid(row=i,column=0,sticky='w',padx=10,pady=5)
+            label_widget=ttk.Label(dialog,text=label)
+            label_widget.grid(row=i,column=0,sticky='w',padx=10,pady=5)
             var = tk.StringVar(value=str(initial.get(key,''))); values[key] = var
             if choices:
                 entry = ttk.Combobox(dialog,textvariable=var,values=choices,state='readonly')
             else:
                 entry = ttk.Entry(dialog,textvariable=var,show='*' if secret else '')
             entry.grid(row=i,column=1,sticky='ew',padx=10,pady=5)
+            controls[key]=(label_widget,entry)
         dialog.columnconfigure(1,weight=1)
         def submit():
             try:
@@ -97,16 +100,18 @@ class UI:
             except Exception as e:
                 messagebox.showerror(title,str(e),parent=dialog)
         if extras:
-            extras(dialog,values,len(fields))
+            extras(dialog,values,len(fields),controls)
         ttk.Button(dialog,text='Save',command=submit).grid(row=len(fields)+(1 if extras else 0),column=1,pady=12)
     def server_dialog(self,ident=None):
         original = next((s for s in self.cfg['servers'] if s['id']==ident),{})
         initial = dict(original); initial.update(password='',passphrase=''); initial.setdefault('port',22)
+        initial.setdefault('host_key_mode','pinned' if original else 'automatic')
         fields = [(k,label,None,secret) for k,label,secret in [
             ('host','Hostname',False),('port','Port',False),('username','SFTP username',False),
             ('fingerprint','Trusted host SHA256 fingerprint',False),('key_path','Private key absolute path (optional)',False),
             ('password','Password (blank keeps saved value)',True),('passphrase','Key passphrase (blank keeps saved value)',True),
             ('review_date','Credential review due (YYYY-MM-DD)',False)]]
+        fields.insert(2,('host_key_mode','Server verification',['automatic','pinned'],False))
         def save(v):
             if v.get('review_date'):
                 import datetime
@@ -116,11 +121,26 @@ class UI:
                 v[k] = protect(v[k]) if v[k] else original.get(k,'')
             cfg = self.store.config(); cfg['servers'] = [s for s in cfg['servers'] if s['id']!=v['id']]+[v]
             return self.save(cfg)
-        def extras(dialog,values,row):
+        def extras(dialog,values,row,controls):
             bar=ttk.Frame(dialog); bar.grid(row=row,column=0,columnspan=2,sticky='ew',padx=10,pady=8)
             button=ttk.Button(bar,text='Get fingerprint'); button.pack(side='left',padx=5)
             note=tk.StringVar(value='Password login: leave private key and key passphrase blank.')
             ttk.Label(bar,textvariable=note,wraplength=470).pack(side='left',padx=5)
+            def update_mode(*_):
+                automatic=values['host_key_mode'].get()=='automatic'
+                for widget in controls['fingerprint']:
+                    widget.grid_remove() if automatic else widget.grid()
+                if automatic:
+                    button.pack_forget()
+                    note.set('Automatic: no key prompts; server identity is not verified. Password login needs no private key.')
+                else:
+                    button.pack(side='left',padx=5,before=bar.winfo_children()[1])
+                    note.set('Pinned: verify and save a SHA256 fingerprint. Changed keys are rejected.')
+            values['host_key_mode'].trace_add('write',update_mode)
+            update_mode()
+            if self.smoke_test:
+                values['host_key_mode'].set('pinned')
+                values['host_key_mode'].set('automatic')
             def discover():
                 host=values['host'].get().strip()
                 try:
@@ -140,6 +160,8 @@ class UI:
                         messagebox.showerror('Get fingerprint','Unable to contact the SSH server: '+error,parent=dialog)
                         return
                     # A changed field while scanning must not pin a different endpoint.
+                    if values['host_key_mode'].get()!='pinned':
+                        return
                     if values['host'].get().strip()!=host or values['port'].get()!=str(port):
                         note.set('Server details changed. Get the fingerprint again.'); return
                     pin=result['fingerprint']
@@ -192,13 +214,8 @@ class UI:
         import threading
         def work():
             import paramiko
-            from .remote import fingerprint
-            client = paramiko.SSHClient()
-            class Pin(paramiko.MissingHostKeyPolicy):
-                def missing_host_key(self,client,hostname,key):
-                    if fingerprint(key)!=s['fingerprint']:
-                        raise paramiko.SSHException('Host key mismatch')
-            client.set_missing_host_key_policy(Pin())
+            from .remote import create_client
+            client = create_client(s)
             try:
                 client.connect(s['host'],port=s['port'],username=s['username'],password=unprotect(s['password']) if s.get('password') else None,key_filename=s.get('key_path') or None,passphrase=unprotect(s['passphrase']) if s.get('passphrase') else None,allow_agent=False,look_for_keys=False,timeout=30,auth_timeout=30,banner_timeout=30)
                 channel=client.open_sftp(); channel.close()

@@ -1,11 +1,11 @@
 # Feature coverage
 
-| Requested capability | Version 0.3.0 behavior |
+| Requested capability | Version 0.3.2 behavior |
 |---|---|
 | New repository | Local Git repository and committed offline runtime assets; private GitHub creation script provided |
 | Windows service | Native pywin32 SCM host; delayed auto start and crash restart scripts |
 | Friendly UI | Native administrator desktop UI; server/job editing, health/history |
-| Multiple SFTP endpoints | Password or private-key auth, independent pinned host identity |
+| Multiple SFTP endpoints | Password or private-key auth, Automatic or pinned host identity policy |
 | Source/destination | One-way upload or download per job; separate roots required |
 | Copy | Recursive streaming copy with exclusive commit and SHA256 readback |
 | Move | Verified copy, optional verified backup, then source file deletion |

@@ -1,6 +1,6 @@
 # SFTP Sync — install with Setup.exe
 
-The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.1** produces one installer:
+The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.2** produces one installer:
 
 ```text
 release\Setup.exe
@@ -49,4 +49,6 @@ The previous folder-based release passed Windows Server 2022 CI, including real 
 
 ## First SFTP connection with a username/password
 
-In Add server, enter the hostname, port (normally 22), username and password. Leave private-key path and key passphrase blank for password authentication. Click **Get fingerprint**: the app reads the public SSH host key without sending your username/password. Compare the displayed SHA256 fingerprint with a trusted WinSCP connection (Session → Server/Protocol Information) or ask your provider to confirm it. Confirm only after verification, then Save and select **Test selected**. The app pins that key for future connections and does not silently accept a changed key.
+New server profiles default to **Server verification: automatic**. Enter hostname, port, username and password, then Save and Test selected. Leave private key and key passphrase blank for password login. No fingerprint is required, displayed or confirmed in Automatic mode. New and changed host keys are accepted on every connection, including scheduled transfers.
+
+Automatic mode encrypts traffic but does not authenticate the server's identity; an impersonating server could receive your login/files. Choose **pinned** if you need server identity protection: Get fingerprint, verify it through a trusted source and save it. Existing profiles retain their pinned behavior until explicitly changed to Automatic. Automatic mode does not bypass passwords, network/firewall restrictions or account expiry.

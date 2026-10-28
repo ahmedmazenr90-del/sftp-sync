@@ -75,8 +75,13 @@ def validate(cfg):
     if len(set(ids)) != len(ids):
         raise ValueError('Duplicate server ID')
     for s in servers:
-        if not s['host'] or not s['username'] or not s['fingerprint'].startswith('SHA256:'):
-            raise ValueError('Host, username and trusted SHA256 fingerprint required')
+        if not s['host'] or not s['username']:
+            raise ValueError('Host and username are required')
+        mode=s.get('host_key_mode','pinned')
+        if mode not in ('automatic','pinned'):
+            raise ValueError('Invalid server verification mode')
+        if mode=='pinned' and not s.get('fingerprint','').startswith('SHA256:'):
+            raise ValueError('Pinned mode requires a trusted SHA256 fingerprint')
         if not 1 <= int(s.get('port',22)) <= 65535:
             raise ValueError('Invalid port')
         if not s.get('password') and not s.get('key_path'):
