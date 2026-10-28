@@ -66,7 +66,7 @@ def server(tmp_path):
             t=paramiko.Transport(sock); transports.append(t); t.add_server_key(key)
             t.set_subsystem_handler('sftp',paramiko.SFTPServer,Files)
             try: t.start_server(server=Auth())
-            except (EOFError,paramiko.SSHException): t.close()
+            except (EOFError,ConnectionError,paramiko.SSHException): t.close()
     thread=threading.Thread(target=serve,daemon=True); thread.start()
     config={'host':'127.0.0.1','port':listener.getsockname()[1],'username':'test','password':'test-only','fingerprint':fingerprint(key)}
     yield config,root

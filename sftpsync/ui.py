@@ -10,7 +10,7 @@ from .security import data_root, protect, unprotect
 
 
 class UI:
-    def __init__(self):
+    def __init__(self, smoke_test=False):
         self.store = Store(data_root()); self.cfg = self.store.config()
         self.root = tk.Tk(); self.root.title('SFTP Sync — Management'); self.root.geometry('1100x720')
         self.status = tk.StringVar(value='Configure servers, then jobs. Changes apply on the next service scan.')
@@ -27,10 +27,25 @@ class UI:
         for label,command in [('Add job',lambda:self.job_dialog()),('Edit selected',lambda:self.job_dialog(self.selected(self.jobs))),('Remove selected',lambda:self.remove('jobs',self.jobs))]:
             ttk.Button(jobbar,text=label,command=command).pack(side='left',padx=5,pady=10)
         bar = ttk.Frame(self.root); bar.pack(fill='x',padx=20,pady=10)
+        ttk.Button(bar,text='Run self-test',command=self.self_test).pack(side='left',padx=10)
         ttk.Button(bar,text='Refresh',command=self.refresh).pack(side='left')
         ttk.Button(bar,text='Export history CSV',command=self.export).pack(side='left',padx=10)
         ttk.Label(self.root,textvariable=self.status).pack(anchor='w',padx=20,pady=5)
-        self.refresh(); self.root.mainloop()
+        self.refresh()
+        if smoke_test:
+            self.root.after(500,self.root.destroy)
+        self.root.mainloop()
+    def self_test(self):
+        import threading
+        def worker():
+            try:
+                from .selftest import run
+                run(verbose=False)
+                self.root.after(0,lambda:messagebox.showinfo('Self-test passed','Runtime, encryption, database, verified transfer and backup tests passed. No configured files were changed.'))
+            except Exception as error:
+                detail=type(error).__name__
+                self.root.after(0,lambda:messagebox.showerror('Self-test failed',detail))
+        threading.Thread(target=worker,daemon=True).start()
     def page(self,title,columns):
         frame = ttk.Frame(self.tabs); self.tabs.add(frame,text=title)
         tree = ttk.Treeview(frame,columns=columns,show='headings',height=18)

@@ -37,3 +37,14 @@ Do not mark these steps passed from source inspection or CI packaging alone. Arc
 - [ ] Run both compiled EXEs with --self-test; verify Tcl/Tk, SQLite, SSH crypto, service imports and DPAPI.
 - [ ] Copy ONLY the deployment ZIP to a second offline Windows PC with no Python; run setup.bat and test.bat.
 - [ ] Test UAC elevation, friendly pre-install launch messages, START-HERE flow and all persistent error logs.
+
+## Setup.exe release acceptance (0.3.0)
+
+- Build release/Setup.exe with the bundled offline Inno compiler.
+- Install it on Windows x64 without a preinstalled Python runtime; accept UAC.
+- Confirm automatic runtime test, service Running status, desktop/Start menu shortcuts and default working directories.
+- Open the desktop app and use Run self-test; configure a test server/job.
+- Repair by rerunning Setup.exe; verify saved configuration, history and service identity remain.
+- Uninstall through Installed apps; verify the service is removed while operational data remains.
+
+Windows CI automates unattended install, GUI initialization, self-test, repair and uninstall. Manually verify the interactive wizard and actual target environment before production.

@@ -6,7 +6,7 @@ import platform
 import tempfile
 
 
-def run():
+def run(verbose=True):
     from .core import Store, Engine, Local
     import paramiko
     results = {'platform':platform.platform(),'python':platform.python_version(),'checks':[]}
@@ -38,5 +38,6 @@ def run():
     assert fingerprint(key).startswith('SHA256:')
     results['checks'].append('SSH crypto/key generation')
     results['status']='PASS'
-    print(json.dumps(results,indent=2))
+    if verbose:
+        print(json.dumps(results,indent=2))
     return results

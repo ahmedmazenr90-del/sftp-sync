@@ -10,12 +10,12 @@ def start_ui():
         args=sys.argv[1:] if getattr(sys,'frozen',False) else [str(Path(__file__).resolve()),*sys.argv[1:]]
         code=ctypes.windll.shell32.ShellExecuteW(None,'runas',sys.executable,subprocess.list2cmdline(args),None,1)
         if code<=32:
-            raise SystemExit('Administrator elevation cancelled. Right-click manage.bat and Run as administrator.')
+            raise SystemExit('Administrator elevation cancelled. Run SFTP Sync as administrator.')
         return
     # Only the installer provisions the service identity and secure data ACLs.
     from sftpsync.security import data_root
     if not (data_root()/'installed.json').is_file():
-        ctypes.windll.user32.MessageBoxW(None,'Run setup.bat first to install the service and protect its configuration.\nUse test.bat to check the runtime without installing.','SFTP Sync - Installation required',0x40)
+        ctypes.windll.user32.MessageBoxW(None,'Run Setup.exe first to install SFTP Sync and its background service.','SFTP Sync - Installation required',0x40)
         return
     from sftpsync.ui import UI
     UI()
@@ -25,6 +25,9 @@ def main():
     if '--self-test' in sys.argv:
         from sftpsync.selftest import run
         run()
+    elif '--ui-smoke-test' in sys.argv:
+        from sftpsync.ui import UI
+        UI(smoke_test=True)
     elif '--ui' in sys.argv:
         start_ui()
     elif '--console' in sys.argv:

@@ -66,7 +66,7 @@ def write_manifest(root=ROOT):
         m = wheel_metadata(path)
         requirements.append(f"{m['Name']}=={m['Version']} --hash=sha256:{sha256(path)}")
     (runtime/'requirements-offline.lock').write_text('\n'.join(sorted(requirements,key=str.lower))+'\n',encoding='utf-8')
-    files = [installer,*sorted(installer.parent.glob(installer.name+'.part*')),*wheels,runtime/'requirements-offline.lock',runtime/'requirements-seed.txt']
+    files = [installer,runtime/'installers/innosetup-6.7.3.exe',*sorted(installer.parent.glob(installer.name+'.part*')),*wheels,runtime/'requirements-offline.lock',runtime/'requirements-seed.txt']
     doc = {'schema':1,'target':'Windows x64 / CPython 3.13.12','python':'3.13.12',
         'installer_url':'https://www.python.org/ftp/python/3.13.12/python-3.13.12-amd64.exe',
         'package_source':'PyPI wheels downloaded with pip --only-binary=:all:',

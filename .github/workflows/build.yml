@@ -1,4 +1,4 @@
-name: Offline Windows release
+name: Offline Windows Setup EXE
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -7,33 +7,48 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
-      - name: Build using only the committed runtime installer and Windows wheelhouse
+      - name: Build app, service and Setup.exe using committed offline dependencies
         shell: cmd
         env:
-          # A nonexistent shared pytest root must not affect our private --basetemp.
           PYTEST_DEBUG_TEMPROOT: C:\SftpSync-Unused-Shared-Pytest-Root
         run: build.bat --ci
-      - name: Validate packaged offline installation and service
+      - name: Install, launch, repair and uninstall the real Setup.exe
         shell: powershell
         run: |
           $ErrorActionPreference='Stop'
-          Set-Location release\SftpSync-Offline-Deploy
-          & .\setup.bat --ci
-          if ($LASTEXITCODE) { throw 'Offline installation failed' }
+          $setup=(Resolve-Path release\Setup.exe).Path
+          $log=(Join-Path $PWD 'logs\setup-ci.log')
+          $p=Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/LOG="'+$log+'"')) -Wait -PassThru
+          if ($p.ExitCode) { throw "Setup.exe failed: $($p.ExitCode)" }
+          $app="$env:ProgramFiles\SftpSync"
           if ((Get-Service SftpSync).Status -ne 'Running') { throw 'Service did not start' }
-          & .\test.bat --ci
-          if ($LASTEXITCODE) { throw 'Packaged self-test failed' }
+          if (!(Test-Path "$app\runtime\python313.dll")) { throw 'Bundled Python runtime missing' }
+          if (!(Test-Path "$env:PUBLIC\Desktop\SFTP Sync.lnk")) { throw 'Desktop shortcut missing' }
+          & "$app\SftpSync.Service.exe" --self-test
+          if ($LASTEXITCODE) { throw 'Installed self-test failed' }
+          $gui=Start-Process "$app\SftpSync.exe" -ArgumentList '--ui-smoke-test' -Wait -PassThru
+          if ($gui.ExitCode) { throw 'Desktop application failed to initialize' }
           Restart-Service SftpSync
           (Get-Service SftpSync).WaitForStatus('Running',[TimeSpan]::FromSeconds(45))
-          & .\scripts\Uninstall.ps1
+          # Repair/upgrade must preserve configuration, history and service identity.
+          $data="$env:ProgramData\SftpSync"
+          'preserve-me' | Set-Content "$data\repair-sentinel.txt"
+          $p=Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/LOG="'+(Join-Path $PWD 'logs\repair-ci.log')+'"')) -Wait -PassThru
+          if ($p.ExitCode) { throw "Setup repair failed: $($p.ExitCode)" }
+          if ((Get-Content "$data\repair-sentinel.txt") -ne 'preserve-me') { throw 'Repair lost data' }
+          if ((Get-Service SftpSync).Status -ne 'Running') { throw 'Repair did not restart the service' }
+          $p=Start-Process "$app\unins000.exe" -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART') -Wait -PassThru
+          if ($p.ExitCode) { throw 'Uninstall failed' }
+          if (Get-Service SftpSync -ErrorAction SilentlyContinue) { throw 'Service was not removed' }
+          if (!(Test-Path "$data\repair-sentinel.txt")) { throw 'Uninstall unexpectedly removed application data' }
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: SftpSync-build-logs
-          path: |
-            logs/
-            release/SftpSync-Offline-Deploy/logs/
+          path: logs/
       - uses: actions/upload-artifact@v4
         with:
-          name: SftpSync-Offline-Deploy-windows-x64
-          path: release/SftpSync-Offline-Deploy.zip
+          name: SftpSync-Setup-Windows-x64
+          path: |
+            release/Setup.exe
+            release/Setup.sha256

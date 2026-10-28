@@ -22,18 +22,16 @@ try {
     Invoke-Native -File $python -Arguments @('-I',(Join-Path $RepoRoot 'tools\check_runtime.py'),'build')
     Write-Host '[3/7] Run transfer and real SSH integration tests'
     Invoke-Native -File $python -Arguments @('-m','pytest','tests','-q','--basetemp',$pytestBase,'--junitxml=logs\tests.xml')
-    Write-Host '[4/7] Compile service with its bundled runtime folder'
-    $imports=@('--hidden-import','win32timezone','--hidden-import','servicemanager','--hidden-import','win32serviceutil','--hidden-import','win32crypt','--hidden-import','sftpsync.service','--collect-all','paramiko')
-    Invoke-Native -File $python -Arguments (@('-m','PyInstaller','--noconfirm','--clean','--noupx','--onedir','--contents-directory','runtime','--name','SftpSync')+$imports+@('main.py'))
-    Write-Host '[5/7] Compile a single EXE containing Python and the required runtime'
-    Invoke-Native -File $python -Arguments (@('-m','PyInstaller','--noconfirm','--clean','--noupx','--onefile','--name','SftpSync-Portable')+$imports+@('main.py'))
-    Write-Host '[6/7] Test BOTH compiled applications, including DPAPI and Windows DLL imports'
-    Invoke-Native -File (Join-Path $RepoRoot 'dist\SftpSync\SftpSync.exe') -Arguments @('--self-test')
-    Invoke-Native -File (Join-Path $RepoRoot 'dist\SftpSync-Portable.exe') -Arguments @('--self-test')
-    Write-Host '[7/7] Assemble the offline deployment ZIP'
+    Write-Host '[4/7] Compile the desktop app and Windows service with their shared runtime'
+    Invoke-Native -File $python -Arguments @('-m','PyInstaller','--noconfirm','--clean','installer\SftpSync.spec')
+    Write-Host '[5/7] Verify the compiled application runtime'
+    Invoke-Native -File (Join-Path $RepoRoot 'dist\SftpSync\SftpSync.Service.exe') -Arguments @('--self-test')
+    Write-Host '[6/7] Stage the application, service and required runtime'
     Invoke-Native -File $python -Arguments @('tools\package_release.py')
-    Write-Host 'SUCCESS. Copy release\SftpSync-Offline-Deploy.zip to your offline Windows server.'
-    Write-Host 'Extract it, then run setup.bat as Administrator. You do not need Python or internet on that server.'
+    Write-Host '[7/7] Build the offline installation wizard'
+    & "$PSScriptRoot\Build-Installer.ps1"
+    Write-Host 'BUILD COMPLETE: release\Setup.exe'
+    Write-Host 'Double-click Setup.exe, install, then launch SFTP Sync from its desktop or Start menu shortcut.'
 } catch {
     Write-Host ('BUILD FAILED: '+$_.Exception.Message) -ForegroundColor Red
     Write-Host $_.ScriptStackTrace

@@ -11,6 +11,11 @@
       "sha256": "96159fcb523ae404b707186a75b4104ee23851e476a5e838e14584cf1e03f981"
     },
     {
+      "path": "runtime/installers/innosetup-6.7.3.exe",
+      "bytes": 10592232,
+      "sha256": "9c73c3bae7ed48d44112a0f48e66742c00090bdb5bef71d9d3c056c66e97b732"
+    },
+    {
       "path": "runtime/installers/python-3.13.12-amd64.exe.part01",
       "bytes": 10485760,
       "sha256": "c8528bbe537d5c7014fe0130a7781b6d784058b30bd7330cf4d38b90989a7f00"

@@ -16,3 +16,6 @@ release/
 
 # Reconstructed offline installer; its three hashed binary parts are tracked.
 runtime/installers/python-3.13.12-amd64.exe
+
+!installer/SftpSync.spec
+runtime/inno/

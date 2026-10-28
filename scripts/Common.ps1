@@ -32,7 +32,7 @@ function Assert-OfflineKit {
                 try { $inputStream.CopyTo($output) } finally { $inputStream.Dispose() }
             }
         } finally { $output.Dispose() }
-        $expectedInstaller=$manifest.files | Where-Object path -Like '*.exe'
+        $expectedInstaller=$manifest.files | Where-Object path -EQ 'runtime/installers/python-3.13.12-amd64.exe'
         if ((Get-FileHash $assembled -Algorithm SHA256).Hash -ne $expectedInstaller.sha256) { throw 'Reassembled installer checksum failed.' }
         Move-Item -LiteralPath $assembled -Destination $installer -Force
     }

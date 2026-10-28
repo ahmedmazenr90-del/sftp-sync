@@ -33,28 +33,24 @@ def test_corrupt_offline_asset_rejected(tmp_path):
 
 
 def test_packager_requires_both_compiled_executables(tmp_path):
-    with pytest.raises(ValueError,match='Compile both'):
+    with pytest.raises(ValueError,match='Compile the desktop'):
         package(tmp_path)
 
 
-def test_package_preserves_runtime_and_root_layout(tmp_path):
-    # Synthetic fixture validates ZIP structure; these bytes are NOT a real compiled release.
+def test_installer_payload_has_app_service_runtime_and_no_user_batch_files(tmp_path):
+    # Layout fixture only; these bytes are not a compiled application.
     (tmp_path/'dist/SftpSync/runtime').mkdir(parents=True)
-    (tmp_path/'dist/SftpSync/SftpSync.exe').write_bytes(b'fixture')
-    (tmp_path/'dist/SftpSync/runtime/python313.dll').write_bytes(b'fixture')
-    (tmp_path/'dist/SftpSync-Portable.exe').write_bytes(b'fixture')
-    for directory in ('scripts','docs'):
-        (tmp_path/directory).mkdir(); (tmp_path/directory/'example.txt').write_text('fixture')
-    for name in ('setup.bat','manage.bat','test.bat','diagnose.bat','README.md','START-HERE.txt'):
-        (tmp_path/name).write_text('fixture')
-    archive=package(tmp_path)
-    with zipfile.ZipFile(archive) as z:
-        base='SftpSync-Offline-Deploy/'
-        assert base+'setup.bat' in z.namelist()
-        assert base+'dist/SftpSync/runtime/python313.dll' in z.namelist()
-        assert base+'SftpSync-Portable.exe' in z.namelist()
-        doc=json.loads(z.read(base+'deploy-manifest.json'))
-        assert any(e['path']=='dist/SftpSync/runtime/python313.dll' for e in doc['files'])
+    for filename in ('SftpSync.exe','SftpSync.Service.exe','runtime/python313.dll'):
+        (tmp_path/'dist/SftpSync'/filename).write_bytes(b'fixture')
+    (tmp_path/'installer').mkdir()
+    (tmp_path/'installer/Service.ps1').write_text('fixture')
+    (tmp_path/'docs').mkdir()
+    target=package(tmp_path)
+    assert (target/'SftpSync.exe').exists()
+    assert (target/'SftpSync.Service.exe').exists()
+    assert (target/'runtime/python313.dll').exists()
+    assert (target/'support/Service.ps1').exists()
+    assert not list(target.rglob('*.bat'))
 
 
 def test_selftest_does_not_use_live_configuration(monkeypatch,tmp_path):

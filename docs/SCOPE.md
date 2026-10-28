@@ -1,6 +1,6 @@
 # Feature coverage
 
-| Requested capability | Version 0.2.0 behavior |
+| Requested capability | Version 0.3.0 behavior |
 |---|---|
 | New repository | Local Git repository and committed offline runtime assets; private GitHub creation script provided |
 | Windows service | Native pywin32 SCM host; delayed auto start and crash restart scripts |
@@ -20,13 +20,13 @@
 | SSH lifecycle | Host pinning, encrypted secrets, key generation helper, controlled manual rotation |
 | Automatic renewal | Not generic: provider/CA-specific API integration required |
 | Resource use | Serial jobs, 1 MiB buffers; no measured production resource guarantee |
-| Deployment | Offline Python installer, 22 hash-locked Windows wheels, folder/single-EXE build, setup/upgrade/uninstall, smoke tests and Windows CI; Windows Server 2022 CI verified; production checks remain |
+| Deployment | Single Inno Setup Setup.exe, bundled offline build tools, automatic service/runtime installation, desktop app, self-test and Windows CI; production checks remain |
 
 ## Explicit limitations
 
 - Not yet production-certified. Windows Server 2022 CI passed build, compiled self-tests and service installation/start/restart/removal; complete remaining acceptance checks on your server.
 - No automatic overwrite/version replacement: changed files at the same destination name conflict. Use timestamped copy or unique producer filenames.
-- No two-way conflict resolution, remote-to-remote jobs, remote backup destination, partial byte resume, bandwidth limits, cron, notification integrations or Windows MSI wizard.
+- No two-way conflict resolution, remote-to-remote jobs, remote backup destination, partial byte resume, bandwidth limits, cron, notification integrations or Windows MSI package.
 - Local/remote metadata permissions and modification times are not preserved. Business payload contents are verified, not filesystem metadata.
 - No central multi-user console, application roles, API or unattended provider-specific credential rotation.
 - Backups, quarantine, journals and history require disk monitoring and manual lifecycle management.
