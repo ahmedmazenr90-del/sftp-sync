@@ -97,6 +97,8 @@ def validate(cfg):
             raise ValueError('Absolute local and remote roots required')
         if not 10 <= int(j.get('interval',60)) <= 86400 or int(j.get('settle',30)) < 1:
             raise ValueError('Interval must be 10–86400 seconds; settle must be positive')
+        if 'recursive' in j and not isinstance(j['recursive'],bool):
+            raise ValueError('Include subfolders must be True or False')
         if j['mode']=='mirror' and (j.get('timestamp') or j.get('prefix') or j.get('pattern','*')!='*'):
             raise ValueError('Mirror requires unchanged names and pattern *')
         if j.get('backup') and not os.path.isabs(j['backup']):
@@ -142,9 +144,11 @@ class Local:
         if not p.resolve().is_relative_to(self.root):
             raise ValueError('Path escapes root')
         return p
-    def files(self):
+    def files(self, recursive=True):
         for base, dirs, names in os.walk(self.root, followlinks=False):
             dirs[:] = [d for d in dirs if '.sftpsync-' not in d and not (Path(base)/d).is_symlink() and not (hasattr(Path(base)/d,'is_junction') and (Path(base)/d).is_junction())]
+            if not recursive:
+                dirs[:]=[]
             for n in sorted(names):
                 p = Path(base)/n
                 if p.is_symlink() or '.sftpsync-' in n:
@@ -223,12 +227,15 @@ class Engine:
             # Reconcile crash after source deletion but before final journal update.
             with self.store.db() as c:
                 interrupted = c.execute("SELECT * FROM transfers WHERE job=? AND state='committed'",(j['id'],)).fetchall()
+            recursive=j.get('recursive',False)
             for row in interrupted:
+                if not recursive and '/' in row['path']:
+                    continue
                 if not src.exists(row['path']) and dst.exists(row['target']) and digest(dst,row['target'])==row['signature'].split(':')[-1]:
                     with self.store.db() as c:
                         c.execute("UPDATE transfers SET state='done' WHERE job=? AND path=? AND signature=?",(j['id'],row['path'],row['signature']))
                     self.store.event(j['id'],'recovered',row['path'])
-            snapshot = list(src.files())
+            snapshot = list(src.files(recursive=recursive))
             for name, info in snapshot:
                 if self.stop.is_set():
                     break
@@ -282,7 +289,7 @@ class Engine:
                 self.store.event(j['id'],'transferred',json.dumps({'source':name,'target':target,'sha256':checksum,'mode':j['mode']}))
             if j['mode']=='mirror' and not self.stop.is_set():
                 source_names = {name for name,info in snapshot}
-                extras = [(name,info) for name,info in dst.files() if name not in source_names]
+                extras = [(name,info) for name,info in dst.files(recursive=recursive) if name not in source_names]
                 # Refuse an unexpectedly empty source and bound destructive changes.
                 if extras and (not source_names or len(extras)>int(j.get('max_quarantine',10))):
                     raise ValueError('Mirror deletion guard: empty source or quarantine limit exceeded')

@@ -91,7 +91,7 @@ def test_corrupt_transfer_not_committed(tmp_path,monkeypatch):
 def test_download_nested_and_prefix(tmp_path):
     source,store,j,remote,e=setup(tmp_path)
     remote.path('sub').mkdir(); remote.path('sub/a.txt').write_bytes(b'remote'); os.utime(remote.path('sub/a.txt'),(1,1))
-    j.update(direction='download',prefix='new_')
+    j.update(direction='download',prefix='new_',recursive=True)
     e.run_job(j,{})
     assert (source/'sub/new_a.txt').read_bytes()==b'remote'
 
@@ -188,3 +188,41 @@ def test_backup_enabled_after_copy(tmp_path):
     j['backup']=str(tmp_path/'backup')
     e.run_job(j,{})
     assert next((tmp_path/'backup').rglob('a.txt')).read_bytes()==b'hello'
+
+
+@pytest.mark.parametrize('direction',['upload','download'])
+def test_txt_filter_defaults_to_root_only_and_move_retains_other_files(tmp_path,direction):
+    source,store,j,remote,e=setup(tmp_path,'move')
+    j.update(direction=direction,pattern='text.txt')
+    src=Local(source) if direction=='upload' else remote
+    dst=remote if direction=='upload' else Local(source)
+    for name in ('text.txt','another.txt','image.csv','Order/text.txt','Order/child.txt'):
+        with src.write(name) as f: f.write(name.encode())
+        os.utime(src.path(name),(1,1))
+    e.run_job(j,{})
+    assert dst.path('text.txt').read_bytes()==b'text.txt'
+    assert not src.exists('text.txt')
+    for name in ('another.txt','image.csv','Order/text.txt','Order/child.txt'):
+        assert src.exists(name)
+    assert not dst.exists('Order')
+    assert not dst.exists('another.txt')
+
+
+def test_recursive_txt_requires_opt_in(tmp_path):
+    source,store,j,remote,e=setup(tmp_path)
+    (source/'nested').mkdir(); (source/'nested/child.txt').write_bytes(b'nested')
+    os.utime(source/'nested/child.txt',(1,1))
+    j['pattern']='*.txt'
+    e.run_job(j,{})
+    assert remote.exists('a.txt') and not remote.exists('nested')
+    j['recursive']=True
+    e.run_job(j,{})
+    assert remote.path('nested/child.txt').read_bytes()==b'nested'
+
+
+def test_root_only_mirror_leaves_destination_subfolders_untouched(tmp_path):
+    source,store,j,remote,e=setup(tmp_path)
+    j['mode']='mirror'
+    with remote.write('archive/keep.txt') as f: f.write(b'keep')
+    e.run_job(j,{})
+    assert remote.path('archive/keep.txt').read_bytes()==b'keep'

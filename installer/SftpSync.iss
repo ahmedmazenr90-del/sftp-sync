@@ -1,4 +1,4 @@
-#define AppVersion "0.3.2"
+#define AppVersion "0.3.3"
 #define RepoRoot SourcePath + ".."
 #define Payload RepoRoot + "\build\installer-payload"
 [Setup]

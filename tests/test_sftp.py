@@ -134,3 +134,20 @@ def test_validation_requires_a_pin_only_for_pinned_mode():
     with pytest.raises(ValueError): validate(config)
     config['servers'][0]['host_key_mode']='invalid'
     with pytest.raises(ValueError): validate(config)
+
+
+
+def test_real_sftp_root_only_filter_does_not_move_subfolder_files(tmp_path,server):
+    config,root=server
+    (root/'B2B/Order').mkdir(parents=True)
+    for name in ('text.txt','other.txt','Order/text.txt','Order/other.txt'):
+        file=root/'B2B'/name;file.write_bytes(name.encode());os.utime(file,(1,1))
+    job={'id':'root-only','local':str(tmp_path/'download'),'remote':'/B2B','direction':'download','mode':'move','settle':1,'pattern':'text.txt','recursive':False}
+    engine=Engine(Store(tmp_path/'state'),lambda s,r:Remote(s,r,lambda value:value))
+    engine.run_job(job,config)
+    assert (tmp_path/'download/text.txt').read_bytes()==b'text.txt'
+    assert not (root/'B2B/text.txt').exists()
+    assert (root/'B2B/other.txt').exists()
+    assert (root/'B2B/Order/text.txt').exists()
+    assert (root/'B2B/Order/other.txt').exists()
+    assert not (tmp_path/'download/Order').exists()

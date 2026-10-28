@@ -188,11 +188,12 @@ class UI:
         self.form('SFTP server',fields,initial,save,extras=extras)
     def job_dialog(self,ident=None):
         original = next((j for j in self.cfg['jobs'] if j['id']==ident),{})
-        initial = {'direction':'download','mode':'copy','interval':60,'settle':30,'pattern':'*','enabled':'False','timestamp':'False',**original}
+        initial = {'direction':'download','mode':'copy','interval':60,'settle':30,'pattern':'*','enabled':'False','timestamp':'False','recursive':'False',**original}
         fields = [('server','Server ID',[s['id'] for s in self.cfg['servers']],False),
             ('direction','Direction',['upload','download'],False),('mode','Action',['copy','move','mirror'],False),
             ('local','Local absolute path / UNC path',None,False),('remote','Remote absolute path',None,False),
-            ('backup','Local backup path (optional)',None,False),('pattern','Include glob pattern',None,False),
+            ('backup','Local backup path (optional)',None,False),('pattern','File pattern (*, *.txt, text.txt)',None,False),
+            ('recursive','Include subfolders',['False','True'],False),
             ('prefix','Destination filename prefix',None,False),('timestamp','UTC timestamp in destination',['False','True'],False),
             ('interval','Scan interval seconds (10–86400)',None,False),('settle','Minimum source age seconds',None,False),
             ('enabled','Enable scheduled transfers',['False','True'],False)]
@@ -200,7 +201,7 @@ class UI:
             v['id'] = original.get('id',uuid.uuid4().hex[:12])
             for k in ('interval','settle'):
                 v[k] = int(v[k])
-            for k in ('enabled','timestamp'):
+            for k in ('enabled','timestamp','recursive'):
                 v[k] = v[k]=='True'
             cfg = self.store.config(); cfg['jobs'] = [j for j in cfg['jobs'] if j['id']!=v['id']]+[v]
             return self.save(cfg)

@@ -80,7 +80,7 @@ class Remote:
                 if e.errno != errno.ENOENT:
                     raise
         return current
-    def files(self):
+    def files(self, recursive=True):
         def walk(directory,relative=''):
             for item in self.sftp.listdir_attr(directory):
                 rel = posixpath.join(relative,item.filename)
@@ -88,7 +88,8 @@ class Remote:
                 if '.sftpsync-' in item.filename or stat.S_ISLNK(item.st_mode):
                     continue
                 if stat.S_ISDIR(item.st_mode):
-                    yield from walk(posixpath.join(directory,item.filename),rel)
+                    if recursive:
+                        yield from walk(posixpath.join(directory,item.filename),rel)
                 elif stat.S_ISREG(item.st_mode):
                     yield rel,(item.st_size,int(item.st_mtime*1e9))
         yield from walk(self.root)

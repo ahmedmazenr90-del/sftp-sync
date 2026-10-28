@@ -1,6 +1,6 @@
 # SFTP Sync — install with Setup.exe
 
-The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.2** produces one installer:
+The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.3** produces one installer:
 
 ```text
 release\Setup.exe
@@ -52,3 +52,9 @@ The previous folder-based release passed Windows Server 2022 CI, including real 
 New server profiles default to **Server verification: automatic**. Enter hostname, port, username and password, then Save and Test selected. Leave private key and key passphrase blank for password login. No fingerprint is required, displayed or confirmed in Automatic mode. New and changed host keys are accepted on every connection, including scheduled transfers.
 
 Automatic mode encrypts traffic but does not authenticate the server's identity; an impersonating server could receive your login/files. Choose **pinned** if you need server identity protection: Get fingerprint, verify it through a trusted source and save it. Existing profiles retain their pinned behavior until explicitly changed to Automatic. Automatic mode does not bypass passwords, network/firewall restrictions or account expiry.
+
+## Selecting exactly which files to transfer
+
+**Include subfolders defaults to False**, including older jobs without this setting. Only files immediately inside the configured source folder are considered. Set True explicitly to recurse into child folders. File pattern `text.txt` selects that exact root-relative name; `*.txt` selects all matching text files in the selected scope; `*` selects all files. In root-only mode, mirror also leaves destination subfolders untouched.
+
+For `/SFTP_TZW/B2B/text.txt` only: Remote path `/SFTP_TZW/B2B`, File pattern `text.txt`, Include subfolders False. Start with Copy while testing; Move deletes source files after verification/backup. A timestamp changes the destination name, not which source files match. Already completed moves are not automatically undone by changing the filter.
