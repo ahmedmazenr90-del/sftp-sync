@@ -2,13 +2,13 @@
 
 ## Executed in development
 
-Linux, Python 3.12, Paramiko 5.1.0. **29 tests passed** in the final automated run before packaging; later additions, if any, are recorded in TEST-RESULTS.txt. Run `python -m pytest -q` from the repository root. Automated tests cover copy idempotency, source retention on conflicts/corruption, verified move backup, backup failure and timestamp retry, source mutation, local symlink escape, unsafe Windows names, nested download, crash-after-rename recovery, recent-file deferral, overlapping root rejection, exclusive commits, mirror quarantine/limits/empty-source guard, credential review alerts, missing destination recreation and cancellation.
+Linux, Python 3.12, Paramiko 5.1.0. The original engine/integration suite had 31 passing tests; current totals are recorded in TEST-RESULTS.txt. Run `python -m pytest -q` from the repository root. Automated tests cover copy idempotency, source retention on conflicts/corruption, verified move backup, backup failure and timestamp retry, source mutation, local symlink escape, unsafe Windows names, nested download, crash-after-rename recovery, recent-file deferral, overlapping root rejection, exclusive commits, mirror quarantine/limits/empty-source guard, credential review alerts, missing destination recreation and cancellation.
 
 Loopback integration starts a real Paramiko SSH/SFTP server with password authentication. It verifies missing remote directories, upload and download moves with content readback, and rejection of a mismatched host fingerprint. It does not substitute for testing the actual provider's SFTP server implementation.
 
 ## Windows release gate (not yet executed)
 
-- [ ] Run `build.bat` on a clean Windows x64 builder with Python 3.12. Preserve complete test and PyInstaller output.
+- [ ] Run `build.bat` on a clean Windows x64 builder using the bundled offline Python 3.13.12 runtime. Preserve complete test and PyInstaller output.
 - [ ] Check the packaged executable starts without Python installed on a clean target; inspect antivirus/code-signing requirements.
 - [ ] Run elevated `setup.bat`, verify delayed auto start, LocalService identity, enabled service SID, protected executable/data ACLs and recovery settings.
 - [ ] Open UI as Administrator; verify a standard user cannot open protected config or read DPAPI blobs from ProgramData.
@@ -27,3 +27,11 @@ Loopback integration starts a real Paramiko SSH/SFTP server with password authen
 - [ ] Disable legacy WinSCP scheduler before the isolated production pilot. Maintain a reviewed rollback process.
 
 Do not mark these steps passed from source inspection or CI packaging alone. Archive actual results with the release.
+
+## Offline packaging release gate
+
+- [ ] Disable internet access on a clean Windows x64 build PC with no Python installed; extract the full OfflineKit and run build.bat.
+- [ ] Confirm no external package index is contacted; all 22 wheel hashes and the installer hash match.
+- [ ] Run both compiled EXEs with --self-test; verify Tcl/Tk, SQLite, SSH crypto, service imports and DPAPI.
+- [ ] Copy ONLY the deployment ZIP to a second offline Windows PC with no Python; run setup.bat and test.bat.
+- [ ] Test UAC elevation, friendly pre-install launch messages, START-HERE flow and all persistent error logs.

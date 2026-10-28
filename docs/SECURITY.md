@@ -8,7 +8,7 @@ Password and private-key passphrase values are encrypted with machine-scoped Win
 
 The exact `SHA256:...` server fingerprint is mandatory. Obtain it from the provider or server administrator through a trusted channel. `ssh-keyscan` on its own discovers a presented key but does not authenticate it. The application does not silently trust a first connection or replace a changed key. A server key change requires independently verifying the new fingerprint, updating configuration and testing.
 
-Only password and explicit private-key authentication are enabled. Agent and ambient key discovery are disabled. OpenSSH-format keys are preferred. Convert PuTTY `.ppk` keys using PuTTYgen before use. Avoid legacy DSA/SHA1-only servers. Dependency pins are direct dependency pins; transitive dependencies are resolved at build time. An audited hash-locked dependency set, SBOM, dependency scanning and executable signing belong in your controlled release pipeline before broad distribution.
+Only password and explicit private-key authentication are enabled. Agent and ambient key discovery are disabled. OpenSSH-format keys are preferred. Convert PuTTY `.ppk` keys using PuTTYgen before use. Avoid legacy DSA/SHA1-only servers. The offline build uses a hash-pinned transitive Windows wheel snapshot committed with the repository. Online developer requirements remain direct pins. An SBOM, dependency scanning and executable signing still belong in your controlled release pipeline before broad distribution.
 
 ## Key generation and rotation
 

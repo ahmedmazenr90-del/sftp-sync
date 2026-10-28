@@ -54,6 +54,6 @@ No irreversible file/folder purge is automatic. Empty directories remain after m
 
 ## Upgrade and uninstall
 
-Build on Windows, retain the new release layout and run elevated `scripts\Upgrade.ps1`. It stops the worker, saves previous binaries, copies the release, starts the service and restores old binaries if startup fails. Database schema changes are not part of version 0.1.0; future migrations need their own rollback plan. Back up configuration first.
+Build on Windows, retain the new release layout and run elevated `scripts\Upgrade.ps1`. It stops the worker, saves previous binaries, copies the release, starts the service and restores old binaries if startup fails. Database schema changes are not part of version 0.2.0; future migrations need their own rollback plan. Back up configuration first.
 
 `scripts\Uninstall.ps1` removes the service and shortcut but intentionally leaves data, backups, binaries and granted ACLs. Review and remove those separately if decommissioning permanently.

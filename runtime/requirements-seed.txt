@@ -1,0 +1,12 @@
+# Maintainer input; resolved hash-pinned Windows CPython 3.13 wheels are in requirements-offline.lock.
+paramiko==5.1.0
+pywin32==310
+pyinstaller==6.22.3
+pytest==8.4.2
+colorama==0.4.6
+pip==25.3
+setuptools==80.9.0
+wheel==0.45.1
+# Windows-only dependencies explicitly included for cross-platform wheel collection.
+pefile==2024.8.26
+pywin32-ctypes==0.2.3

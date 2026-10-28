@@ -1,8 +1,8 @@
 # Feature coverage
 
-| Requested capability | Version 0.1.0 behavior |
+| Requested capability | Version 0.2.0 behavior |
 |---|---|
-| New repository | Local Git repository and initial commit; private GitHub creation script provided |
+| New repository | Local Git repository and committed offline runtime assets; private GitHub creation script provided |
 | Windows service | Native pywin32 SCM host; delayed auto start and crash restart scripts |
 | Friendly UI | Native administrator desktop UI; server/job editing, health/history |
 | Multiple SFTP endpoints | Password or private-key auth, independent pinned host identity |
@@ -20,7 +20,7 @@
 | SSH lifecycle | Host pinning, encrypted secrets, key generation helper, controlled manual rotation |
 | Automatic renewal | Not generic: provider/CA-specific API integration required |
 | Resource use | Serial jobs, 1 MiB buffers; no measured production resource guarantee |
-| Deployment | Source, batch builds, PowerShell setup/upgrade/uninstall, Windows CI definition; Windows execution pending |
+| Deployment | Offline Python installer, 22 hash-locked Windows wheels, folder/single-EXE build, setup/upgrade/uninstall, smoke tests and Windows CI; Windows execution pending |
 
 ## Explicit limitations
 

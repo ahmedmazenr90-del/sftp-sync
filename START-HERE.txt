@@ -1,0 +1,55 @@
+SFTP SYNC 0.2.0 - START HERE
+============================
+
+There are TWO packages:
+
+A) SftpSync-OfflineKit.zip (source code + offline BUILD requirements)
+   It includes the Python installer and every Windows dependency wheel.
+   It does NOT yet contain compiled SftpSync application executables.
+   Extract ALL files to a writable local folder such as C:\SftpSyncBuild.
+   Double-click build.bat. No preinstalled Python or internet is needed.
+   Leave the window open until SUCCESS. First build can take several minutes.
+   Build creates release\SftpSync-Offline-Deploy.zip.
+
+B) SftpSync-Offline-Deploy.zip (created by a successful Windows build)
+   It includes compiled SftpSync.exe + runtime folder and a portable single EXE.
+   No Python, pip, WinSCP or internet is needed on the offline server.
+   Extract ALL files to a local folder. Do not run from inside the ZIP.
+
+TO INSTALL AFTER A SUCCESSFUL BUILD:
+   1. Double-click setup.bat and accept Administrator elevation.
+      This installs the compiled app to C:\Program Files\SftpSync,
+      protects C:\ProgramData\SftpSync, registers the Windows service
+      and configures auto start and crash recovery. It does NOT build code.
+   2. Run test.bat. Expected result: PASS. No SFTP credentials needed.
+   3. Run manage.bat. Accept elevation. Configure a server and a job.
+      Add server: hostname, port, username, trusted SHA256 host fingerprint,
+      and password or OpenSSH private key. Click Test selected.
+   4. From elevated PowerShell, grant the worker access to dedicated paths:
+      .\scripts\Grant-Path.ps1 -Path 'D:\SftpSync\Incoming'
+      .\scripts\Grant-Path.ps1 -Path 'D:\SftpSync\Backup'
+   5. Create a disabled COPY job with separate test local/remote folders.
+      Choose upload or download, interval 60, settle 30, pattern *.
+   6. Edit job to Enabled=True, place a small test file in its source,
+      wait more than settle+interval, then click Refresh in the UI.
+      Confirm destination contents, Health=True and History=transferred.
+   7. Close the UI: the service keeps working after sign-out/reboot.
+
+IF BUILD OR SETUP FAILS:
+   The batch window stays open and the error is saved.
+   Run diagnose.bat. Send these files for troubleshooting:
+     logs\build-latest.log
+     logs\diagnostics-latest.log
+     logs\setup-latest.log (if installation failed)
+   Do not send passwords, private keys or state.db.
+
+IMPORTANT:
+   Copy the whole compiled runtime folder with SftpSync.exe.
+   The portable single EXE contains Python internally and unpacks a runtime
+   into a temporary folder when launched; the service uses the folder build.
+   Offline installation does not require internet. Transferring to a cloud
+   SFTP server still requires a working network route to that server.
+   Windows build/SCM/DPAPI execution has not been performed by this Linux
+   development environment. Complete docs\ACCEPTANCE.md before production.
+
+The bundled Python installer is stored as three hashed binary parts to fit the repository upload connection limit. Build automatically reconstructs and verifies it locally; internet is not needed. Keep all three .part files.
