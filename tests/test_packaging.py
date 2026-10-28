@@ -76,3 +76,17 @@ def test_installer_reassembles_offline_from_verified_parts(tmp_path):
     entries.append({'path':'runtime/installers/python-3.13.12-amd64.exe','bytes':len(payload),'sha256':hashlib.sha256(payload).hexdigest()})
     ensure_installer(tmp_path,{'files':entries})
     assert (directory/'python-3.13.12-amd64.exe').read_bytes()==payload
+
+
+def test_hashed_runtime_files_survive_windows_git_checkout(tmp_path):
+    import subprocess
+    from tools.runtime_manifest import sha256
+    subprocess.run(['git','init',str(tmp_path)],check=True,capture_output=True)
+    shutil.copy2(ROOT/'.gitattributes',tmp_path/'.gitattributes')
+    (tmp_path/'runtime').mkdir()
+    for name in ('requirements-offline.lock','requirements-seed.txt'):
+        shutil.copy2(ROOT/'runtime'/name,tmp_path/'runtime'/name)
+    subprocess.run(['git','-C',str(tmp_path),'add','.'],check=True,capture_output=True)
+    subprocess.run(['git','-C',str(tmp_path),'-c','core.autocrlf=true','checkout-index','--all','--force'],check=True,capture_output=True)
+    for name in ('requirements-offline.lock','requirements-seed.txt'):
+        assert sha256(tmp_path/'runtime'/name)==sha256(ROOT/'runtime'/name)

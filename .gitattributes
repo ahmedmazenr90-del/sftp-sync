@@ -1,0 +1,10 @@
+# Preserve hashed offline assets identically on Windows and Linux checkouts.
+* text=auto
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+runtime/requirements-offline.lock text eol=lf
+runtime/requirements-seed.txt text eol=lf
+runtime/manifest.json text eol=lf
+*.whl -text
+*.exe -text
+*.exe.part* -text
