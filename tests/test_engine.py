@@ -1,0 +1,174 @@
+import os
+from pathlib import Path
+import threading
+import pytest
+from sftpsync.core import Store, Local, Engine, safe_relative, copy_verified, validate
+
+
+def setup(tmp_path,mode='copy',backup=False):
+    source=tmp_path/'source'; source.mkdir(); (source/'a.txt').write_bytes(b'hello')
+    os.utime(source/'a.txt',(1,1))
+    store=Store(tmp_path/'state')
+    job={'id':'j','server':'s','local':str(source),'remote':'/remote','direction':'upload','mode':mode,'settle':1,'interval':10,'timestamp':False}
+    if backup:
+        job['backup']=str(tmp_path/'backup')
+    remote=Local(tmp_path/'remote')
+    engine=Engine(store,lambda s,r:remote)
+    return source,store,job,remote,engine
+
+
+def test_copy_and_idempotent(tmp_path):
+    source,store,j,remote,e=setup(tmp_path)
+    e.run_job(j,{})
+    e.run_job(j,{})
+    assert (source/'a.txt').exists()
+    assert remote.path('a.txt').read_bytes()==b'hello'
+    assert len([r for r in store.history() if r['event']=='transferred'])==1
+
+
+def test_move_with_backup(tmp_path):
+    source,store,j,remote,e=setup(tmp_path,'move',True)
+    e.run_job(j,{})
+    assert not (source/'a.txt').exists()
+    assert next((tmp_path/'backup').rglob('a.txt')).read_bytes()==b'hello'
+
+
+def test_conflict_retains_source(tmp_path):
+    source,store,j,remote,e=setup(tmp_path,'move')
+    remote.path('a.txt').write_bytes(b'other')
+    with pytest.raises(FileExistsError): e.run_job(j,{})
+    assert (source/'a.txt').exists()
+    assert remote.path('a.txt').read_bytes()==b'other'
+
+
+def test_failure_then_retry_uses_same_timestamp(tmp_path,monkeypatch):
+    source,store,j,remote,e=setup(tmp_path,'move',True); j['timestamp']=True
+    real=Local.write
+    def fail(self,n):
+        if self.root==tmp_path/'backup': raise PermissionError('denied')
+        return real(self,n)
+    with monkeypatch.context() as m:
+        m.setattr(Local,'write',fail)
+        with pytest.raises(PermissionError): e.run_job(j,{})
+    assert (source/'a.txt').exists()
+    e.run_job(j,{})
+    assert len(list((tmp_path/'remote').glob('*.txt')))==1
+    assert not (source/'a.txt').exists()
+
+
+@pytest.mark.parametrize('path',['../x','/a','a/../../b','a\\b','C:/x','CON.txt','a:stream','NUL','a./x'])
+def test_path_rejected(path):
+    with pytest.raises(ValueError): safe_relative(path)
+
+
+def test_symlink_escape(tmp_path):
+    a=Local(tmp_path/'a'); (tmp_path/'outside').mkdir()
+    try: (a.root/'link').symlink_to(tmp_path/'outside',target_is_directory=True)
+    except OSError: pytest.skip('Symlink permission unavailable')
+    with pytest.raises(ValueError): a.write('link/secret')
+
+
+def test_changed_source_no_delete(tmp_path,monkeypatch):
+    source,store,j,remote,e=setup(tmp_path,'move')
+    real=remote.rename
+    def rename(a,b):
+        real(a,b); (source/'a.txt').write_bytes(b'changed')
+    monkeypatch.setattr(remote,'rename',rename)
+    with pytest.raises(IOError): e.run_job(j,{})
+    assert (source/'a.txt').read_bytes()==b'changed'
+
+
+def test_corrupt_transfer_not_committed(tmp_path,monkeypatch):
+    src=Local(tmp_path/'src'); dst=Local(tmp_path/'dst'); src.path('a').write_bytes(b'correct')
+    import sftpsync.core as core
+    real=core.digest
+    monkeypatch.setattr(core,'digest',lambda endpoint,n:'bad' if endpoint is dst else real(endpoint,n))
+    with pytest.raises(IOError): copy_verified(src,'a',dst,'a')
+    assert not dst.exists('a')
+    assert not list(dst.root.iterdir())
+
+
+def test_download_nested_and_prefix(tmp_path):
+    source,store,j,remote,e=setup(tmp_path)
+    remote.path('sub').mkdir(); remote.path('sub/a.txt').write_bytes(b'remote'); os.utime(remote.path('sub/a.txt'),(1,1))
+    j.update(direction='download',prefix='new_')
+    e.run_job(j,{})
+    assert (source/'sub/new_a.txt').read_bytes()==b'remote'
+
+
+def test_restart_pending_commit_recovery(tmp_path,monkeypatch):
+    source,store,j,remote,e=setup(tmp_path,'move')
+    real=remote.rename
+    def rename(a,b):
+        real(a,b); raise ConnectionError('connection lost after rename')
+    monkeypatch.setattr(remote,'rename',rename)
+    with pytest.raises(ConnectionError): e.run_job(j,{})
+    monkeypatch.setattr(remote,'rename',real)
+    Engine(Store(tmp_path/'state'),lambda s,r:remote).run_job(j,{})
+    assert not (source/'a.txt').exists()
+    assert remote.path('a.txt').read_bytes()==b'hello'
+
+
+def test_recent_file_deferred(tmp_path):
+    source,store,j,remote,e=setup(tmp_path); os.utime(source/'a.txt',None)
+    e.run_job(j,{})
+    assert not remote.exists('a.txt')
+
+
+def test_config_validation_overlap(tmp_path):
+    source,store,j,remote,e=setup(tmp_path)
+    s={'id':'s','host':'example','username':'user','fingerprint':'SHA256:trusted','key_path':'key'}
+    bad=dict(j,id='j2',local=str(source/'nested'))
+    with pytest.raises(ValueError): validate({'servers':[s],'jobs':[j,bad]})
+
+
+def test_destination_never_overwritten(tmp_path):
+    a=Local(tmp_path); a.path('one').write_bytes(b'1'); a.path('two').write_bytes(b'2')
+    with pytest.raises(FileExistsError): a.rename('one','two')
+    assert a.path('two').read_bytes()==b'2'
+
+
+def test_mirror_quarantines_and_preserves_bytes(tmp_path):
+    source,store,j,remote,e=setup(tmp_path); j['mode']='mirror'
+    remote.path('stale.txt').write_bytes(b'old')
+    e.run_job(j,{})
+    assert not remote.exists('stale.txt')
+    assert next((tmp_path/'remote/.sftpsync-trash').rglob('stale.txt')).read_bytes()==b'old'
+    e.run_job(j,{})
+    assert len(list((tmp_path/'remote/.sftpsync-trash').rglob('stale.txt')))==1
+
+
+def test_mirror_empty_source_guard(tmp_path):
+    source,store,j,remote,e=setup(tmp_path); j['mode']='mirror'; (source/'a.txt').unlink()
+    remote.path('stale.txt').write_bytes(b'old')
+    with pytest.raises(ValueError): e.run_job(j,{})
+    assert remote.exists('stale.txt')
+
+
+def test_mirror_quarantine_cap(tmp_path):
+    source,store,j,remote,e=setup(tmp_path); j.update(mode='mirror',max_quarantine=1)
+    remote.path('b').write_bytes(b'b'); remote.path('c').write_bytes(b'c')
+    with pytest.raises(ValueError): e.run_job(j,{})
+    assert remote.exists('b') and remote.exists('c')
+
+
+def test_credential_review_alert(tmp_path):
+    source,store,j,remote,e=setup(tmp_path)
+    e.run_job(j,{'review_date':'2000-01-01'})
+    with store.db() as c:
+        assert c.execute('SELECT ok FROM health').fetchone()[0]==0
+
+
+def test_deleted_destination_is_restored(tmp_path):
+    source,store,j,remote,e=setup(tmp_path)
+    e.run_job(j,{})
+    remote.remove('a.txt')
+    e.run_job(j,{})
+    assert remote.path('a.txt').read_bytes()==b'hello'
+
+
+def test_cancelled_copy_keeps_source(tmp_path):
+    a=Local(tmp_path/'a'); b=Local(tmp_path/'b'); a.path('x').write_bytes(b'data')
+    stop=threading.Event(); stop.set()
+    with pytest.raises(InterruptedError): copy_verified(a,'x',b,'x',stop)
+    assert a.path('x').exists() and not b.path('x').exists()

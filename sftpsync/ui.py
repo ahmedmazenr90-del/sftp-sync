@@ -1,0 +1,153 @@
+"""Administrator-only native desktop configuration, isolated from service process."""
+import csv
+import json
+from pathlib import Path
+import tkinter as tk
+from tkinter import ttk, messagebox, filedialog
+import uuid
+from .core import Store
+from .security import data_root, protect, unprotect
+
+
+class UI:
+    def __init__(self):
+        self.store = Store(data_root()); self.cfg = self.store.config()
+        self.root = tk.Tk(); self.root.title('SFTP Sync — Management'); self.root.geometry('1100x720')
+        self.status = tk.StringVar(value='Configure servers, then jobs. Changes apply on the next service scan.')
+        ttk.Label(self.root,text='SFTP Sync',font=('Segoe UI',22,'bold')).pack(anchor='w',padx=20,pady=12)
+        self.tabs = ttk.Notebook(self.root); self.tabs.pack(fill='both',expand=True,padx=20,pady=10)
+        self.servers = self.page('Servers',('id','host','port','username','fingerprint'))
+        self.jobs = self.page('Transfer jobs',('id','server','direction','mode','enabled','local','remote'))
+        self.history = self.page('History',('at','job','event','detail'))
+        self.health = self.page('Health',('job','at','ok','detail'))
+        serverbar = ttk.Frame(self.servers.master); serverbar.pack(fill='x')
+        for label,command in [('Add server',lambda:self.server_dialog()),('Edit selected',lambda:self.server_dialog(self.selected(self.servers))),('Test selected',self.test_server),('Remove selected',lambda:self.remove('servers',self.servers))]:
+            ttk.Button(serverbar,text=label,command=command).pack(side='left',padx=5,pady=10)
+        jobbar = ttk.Frame(self.jobs.master); jobbar.pack(fill='x')
+        for label,command in [('Add job',lambda:self.job_dialog()),('Edit selected',lambda:self.job_dialog(self.selected(self.jobs))),('Remove selected',lambda:self.remove('jobs',self.jobs))]:
+            ttk.Button(jobbar,text=label,command=command).pack(side='left',padx=5,pady=10)
+        bar = ttk.Frame(self.root); bar.pack(fill='x',padx=20,pady=10)
+        ttk.Button(bar,text='Refresh',command=self.refresh).pack(side='left')
+        ttk.Button(bar,text='Export history CSV',command=self.export).pack(side='left',padx=10)
+        ttk.Label(self.root,textvariable=self.status).pack(anchor='w',padx=20,pady=5)
+        self.refresh(); self.root.mainloop()
+    def page(self,title,columns):
+        frame = ttk.Frame(self.tabs); self.tabs.add(frame,text=title)
+        tree = ttk.Treeview(frame,columns=columns,show='headings',height=18)
+        for col in columns:
+            tree.heading(col,text=col.title()); tree.column(col,width=140)
+        scroll = ttk.Scrollbar(frame,orient='horizontal',command=tree.xview)
+        tree.configure(xscrollcommand=scroll.set)
+        tree.pack(fill='both',expand=True); scroll.pack(fill='x')
+        return tree
+    def selected(self,tree):
+        selection = tree.selection()
+        return tree.item(selection[0])['values'][0] if selection else None
+    def refresh(self):
+        self.cfg = self.store.config()
+        with self.store.db() as c:
+            health = [dict(r) for r in c.execute('SELECT * FROM health')]
+        for tree,rows in [(self.servers,self.cfg['servers']),(self.jobs,self.cfg['jobs']),(self.history,self.store.history()),(self.health,health)]:
+            tree.delete(*tree.get_children())
+            for r in rows:
+                tree.insert('', 'end',values=[r.get(k,'') for k in tree['columns']])
+    def remove(self,kind,tree):
+        ident = self.selected(tree)
+        if not ident or not messagebox.askyesno('Remove','Remove selected configuration? Files will remain.'):
+            return
+        cfg = self.store.config(); cfg[kind] = [x for x in cfg[kind] if x['id'] != ident]
+        self.save(cfg)
+    def save(self,cfg):
+        try:
+            self.store.save(cfg); self.refresh(); return True
+        except Exception as e:
+            messagebox.showerror('Configuration',str(e)); return False
+    def form(self,title,fields,initial,save):
+        dialog = tk.Toplevel(self.root); dialog.title(title); dialog.geometry('780x680'); dialog.grab_set()
+        values = {}
+        for i,(key,label,choices,secret) in enumerate(fields):
+            ttk.Label(dialog,text=label).grid(row=i,column=0,sticky='w',padx=10,pady=5)
+            var = tk.StringVar(value=str(initial.get(key,''))); values[key] = var
+            if choices:
+                entry = ttk.Combobox(dialog,textvariable=var,values=choices,state='readonly')
+            else:
+                entry = ttk.Entry(dialog,textvariable=var,show='*' if secret else '')
+            entry.grid(row=i,column=1,sticky='ew',padx=10,pady=5)
+        dialog.columnconfigure(1,weight=1)
+        def submit():
+            try:
+                if save({k:v.get() for k,v in values.items()}):
+                    dialog.destroy()
+            except Exception as e:
+                messagebox.showerror(title,str(e),parent=dialog)
+        ttk.Button(dialog,text='Save',command=submit).grid(row=len(fields),column=1,pady=12)
+    def server_dialog(self,ident=None):
+        original = next((s for s in self.cfg['servers'] if s['id']==ident),{})
+        initial = dict(original); initial.update(password='',passphrase=''); initial.setdefault('port',22)
+        fields = [(k,label,None,secret) for k,label,secret in [
+            ('host','Hostname',False),('port','Port',False),('username','SFTP username',False),
+            ('fingerprint','Trusted host SHA256 fingerprint',False),('key_path','Private key absolute path (optional)',False),
+            ('password','Password (blank keeps saved value)',True),('passphrase','Key passphrase (blank keeps saved value)',True),
+            ('review_date','Credential review due (YYYY-MM-DD)',False)]]
+        def save(v):
+            if v.get('review_date'):
+                import datetime
+                datetime.date.fromisoformat(v['review_date'])
+            v['id'] = original.get('id',uuid.uuid4().hex[:12]); v['port'] = int(v['port'])
+            for k in ('password','passphrase'):
+                v[k] = protect(v[k]) if v[k] else original.get(k,'')
+            cfg = self.store.config(); cfg['servers'] = [s for s in cfg['servers'] if s['id']!=v['id']]+[v]
+            return self.save(cfg)
+        self.form('SFTP server',fields,initial,save)
+    def job_dialog(self,ident=None):
+        original = next((j for j in self.cfg['jobs'] if j['id']==ident),{})
+        initial = {'direction':'download','mode':'copy','interval':60,'settle':30,'pattern':'*','enabled':'False','timestamp':'False',**original}
+        fields = [('server','Server ID',[s['id'] for s in self.cfg['servers']],False),
+            ('direction','Direction',['upload','download'],False),('mode','Action',['copy','move','mirror'],False),
+            ('local','Local absolute path / UNC path',None,False),('remote','Remote absolute path',None,False),
+            ('backup','Local backup path (optional)',None,False),('pattern','Include glob pattern',None,False),
+            ('prefix','Destination filename prefix',None,False),('timestamp','UTC timestamp in destination',['False','True'],False),
+            ('interval','Scan interval seconds (10–86400)',None,False),('settle','Minimum source age seconds',None,False),
+            ('enabled','Enable scheduled transfers',['False','True'],False)]
+        def save(v):
+            v['id'] = original.get('id',uuid.uuid4().hex[:12])
+            for k in ('interval','settle'):
+                v[k] = int(v[k])
+            for k in ('enabled','timestamp'):
+                v[k] = v[k]=='True'
+            cfg = self.store.config(); cfg['jobs'] = [j for j in cfg['jobs'] if j['id']!=v['id']]+[v]
+            return self.save(cfg)
+        self.form('Transfer job',fields,initial,save)
+    def test_server(self):
+        ident = self.selected(self.servers)
+        s = next((s for s in self.cfg['servers'] if s['id']==ident),None)
+        if not s:
+            return
+        # Worker avoids freezing the management interface during network timeouts.
+        import threading
+        def work():
+            import paramiko
+            from .remote import fingerprint
+            client = paramiko.SSHClient()
+            class Pin(paramiko.MissingHostKeyPolicy):
+                def missing_host_key(self,client,hostname,key):
+                    if fingerprint(key)!=s['fingerprint']:
+                        raise paramiko.SSHException('Host key mismatch')
+            client.set_missing_host_key_policy(Pin())
+            try:
+                client.connect(s['host'],port=s['port'],username=s['username'],password=unprotect(s['password']) if s.get('password') else None,key_filename=s.get('key_path') or None,passphrase=unprotect(s['passphrase']) if s.get('passphrase') else None,allow_agent=False,look_for_keys=False,timeout=30,auth_timeout=30,banner_timeout=30)
+                channel=client.open_sftp(); channel.close()
+                result='SSH host identity, authentication and SFTP verified'
+            except Exception as e:
+                result='Connection failed: '+type(e).__name__
+            finally:
+                client.close()
+            self.root.after(0,lambda:self.status.set(result))
+        threading.Thread(target=work,daemon=True).start()
+    def export(self):
+        filename = filedialog.asksaveasfilename(defaultextension='.csv')
+        if filename:
+            with open(filename,'w',newline='',encoding='utf-8-sig') as f:
+                writer = csv.DictWriter(f,fieldnames=['id','at','job','event','detail']); writer.writeheader()
+                for row in self.store.history():
+                    writer.writerow({k: "'"+str(v) if str(v).startswith(('=','+','-','@')) else v for k,v in row.items()})

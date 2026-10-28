@@ -1,0 +1,96 @@
+"""Loopback SFTP integration: real SSH transport, authentication and host pinning."""
+import errno
+import os
+from pathlib import Path
+import socket
+import threading
+import time
+import paramiko
+import pytest
+from sftpsync.core import Store, Engine
+from sftpsync.remote import Remote, fingerprint
+
+
+@pytest.fixture
+def server(tmp_path):
+    root=tmp_path/'sftp'; root.mkdir()
+    key=paramiko.RSAKey.generate(2048)
+    class Auth(paramiko.ServerInterface):
+        def check_auth_password(self,user,password):
+            return paramiko.AUTH_SUCCESSFUL if (user,password)==('test','test-only') else paramiko.AUTH_FAILED
+        def get_allowed_auths(self,user): return 'password'
+        def check_channel_request(self,kind,chanid):
+            return paramiko.OPEN_SUCCEEDED if kind=='session' else paramiko.OPEN_FAILED_ADMINISTRATIVELY_PROHIBITED
+    class Files(paramiko.SFTPServerInterface):
+        def path(self,p):
+            result=(root/p.lstrip('/')).resolve()
+            if not result.is_relative_to(root): raise OSError(errno.EACCES,'escape')
+            return result
+        def canonicalize(self,p): return '/'+p.strip('/')
+        def stat(self,p):
+            try: return paramiko.SFTPAttributes.from_stat(self.path(p).stat())
+            except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
+        lstat=stat
+        def list_folder(self,p):
+            try:
+                result=[]
+                for child in self.path(p).iterdir():
+                    a=paramiko.SFTPAttributes.from_stat(child.stat()); a.filename=child.name; result.append(a)
+                return result
+            except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
+        def mkdir(self,p,attr):
+            try: self.path(p).mkdir(); return paramiko.SFTP_OK
+            except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
+        def open(self,p,flags,attr):
+            try:
+                descriptor=os.open(self.path(p),flags,0o600)
+                stream=os.fdopen(descriptor,'wb' if flags & os.O_WRONLY else 'rb')
+                handle=paramiko.SFTPHandle(flags)
+                if flags & os.O_WRONLY: handle.writefile=stream
+                else: handle.readfile=stream
+                return handle
+            except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
+        def rename(self,a,b):
+            try: os.link(self.path(a),self.path(b)); self.path(a).unlink(); return paramiko.SFTP_OK
+            except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
+        def remove(self,p):
+            try: self.path(p).unlink(); return paramiko.SFTP_OK
+            except OSError as e: return paramiko.SFTPServer.convert_errno(e.errno)
+    listener=socket.socket(); listener.bind(('127.0.0.1',0)); listener.listen(5); listener.settimeout(.2)
+    stop=threading.Event(); transports=[]
+    def serve():
+        while not stop.is_set():
+            try: sock,_=listener.accept()
+            except socket.timeout: continue
+            except OSError: break
+            t=paramiko.Transport(sock); transports.append(t); t.add_server_key(key)
+            t.set_subsystem_handler('sftp',paramiko.SFTPServer,Files)
+            try: t.start_server(server=Auth())
+            except (EOFError,paramiko.SSHException): t.close()
+    thread=threading.Thread(target=serve,daemon=True); thread.start()
+    config={'host':'127.0.0.1','port':listener.getsockname()[1],'username':'test','password':'test-only','fingerprint':fingerprint(key)}
+    yield config,root
+    stop.set(); listener.close()
+    for t in transports: t.close()
+    thread.join(timeout=3)
+
+
+def test_real_sftp_upload_and_download(tmp_path,server):
+    config,root=server
+    source=tmp_path/'local'; source.mkdir(); (source/'file.txt').write_bytes(b'integration'*10000); os.utime(source/'file.txt',(1,1))
+    job={'id':'j','local':str(source),'remote':'/nested/new','direction':'upload','mode':'move','settle':1}
+    store=Store(tmp_path/'state'); engine=Engine(store,lambda s,r:Remote(s,r,lambda value:value))
+    engine.run_job(job,config)
+    assert not (source/'file.txt').exists()
+    assert (root/'nested/new/file.txt').read_bytes()==b'integration'*10000
+    os.utime(root/'nested/new/file.txt',(1,1))
+    job.update(id='download',direction='download')
+    engine.run_job(job,config)
+    assert (source/'file.txt').read_bytes()==b'integration'*10000
+    assert not (root/'nested/new/file.txt').exists()
+
+
+def test_host_key_mismatch_is_rejected(server):
+    config,root=server
+    config['fingerprint']='SHA256:incorrect'
+    with pytest.raises(paramiko.SSHException): Remote(config,'/',lambda value:value)

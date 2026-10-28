@@ -1,0 +1,102 @@
+import base64
+import errno
+import hashlib
+import posixpath
+import stat
+from .core import safe_relative
+
+
+def fingerprint(key):
+    return 'SHA256:'+base64.b64encode(hashlib.sha256(key.asbytes()).digest()).decode().rstrip('=')
+
+
+class Remote:
+    def __init__(self, server, root, unprotect):
+        import paramiko
+        self.client = paramiko.SSHClient()
+        expected = server['fingerprint']
+        class Pinned(paramiko.MissingHostKeyPolicy):
+            def missing_host_key(self, client, hostname, key):
+                if fingerprint(key) != expected:
+                    raise paramiko.SSHException('Host fingerprint mismatch')
+        self.client.set_missing_host_key_policy(Pinned())
+        try:
+            self.client.connect(server['host'],port=int(server.get('port',22)),username=server['username'],
+                password=unprotect(server['password']) if server.get('password') else None,
+                key_filename=server.get('key_path') or None,
+                passphrase=unprotect(server['passphrase']) if server.get('passphrase') else None,
+                timeout=30,banner_timeout=30,auth_timeout=30,allow_agent=False,look_for_keys=False)
+            self.client.get_transport().set_keepalive(30)
+            self.sftp = self.client.open_sftp()
+            self.sftp.get_channel().settimeout(60)
+            self.root = root.rstrip('/') or '/'
+            self.mkdir(self.root)
+            self.root = self.sftp.normalize(self.root)
+        except Exception:
+            self.client.close()
+            raise
+    def mkdir(self,p):
+        current = '/'
+        for part in p.split('/'):
+            if not part:
+                continue
+            if part in ('.','..'):
+                raise ValueError('Invalid remote path')
+            current = posixpath.join(current,part)
+            try:
+                mode = self.sftp.lstat(current).st_mode
+            except OSError as e:
+                if e.errno != errno.ENOENT:
+                    raise
+                self.sftp.mkdir(current,mode=0o700)
+                mode = self.sftp.lstat(current).st_mode
+            if not stat.S_ISDIR(mode) or stat.S_ISLNK(mode):
+                raise ValueError('Remote links/non-directories forbidden')
+    def path(self,n):
+        rel = safe_relative(n)
+        current = self.root
+        for part in rel.split('/'):
+            current = posixpath.join(current,part)
+            try:
+                if stat.S_ISLNK(self.sftp.lstat(current).st_mode):
+                    raise ValueError('Remote symlinks forbidden')
+            except OSError as e:
+                if e.errno != errno.ENOENT:
+                    raise
+        return current
+    def files(self):
+        def walk(directory,relative=''):
+            for item in self.sftp.listdir_attr(directory):
+                rel = posixpath.join(relative,item.filename)
+                safe_relative(rel)
+                if '.sftpsync-' in item.filename or stat.S_ISLNK(item.st_mode):
+                    continue
+                if stat.S_ISDIR(item.st_mode):
+                    yield from walk(posixpath.join(directory,item.filename),rel)
+                elif stat.S_ISREG(item.st_mode):
+                    yield rel,(item.st_size,int(item.st_mtime*1e9))
+        yield from walk(self.root)
+    def info(self,n):
+        s = self.sftp.lstat(self.path(n))
+        return s.st_size,int(s.st_mtime*1e9)
+    def exists(self,n):
+        try:
+            self.sftp.lstat(self.path(n)); return True
+        except OSError as e:
+            if e.errno == errno.ENOENT:
+                return False
+            raise
+    def read(self,n):
+        return self.sftp.open(self.path(n),'rb')
+    def write(self,n):
+        p = self.path(n)
+        self.mkdir(posixpath.dirname(p))
+        return self.sftp.open(p,'wb')
+    def rename(self,a,b):
+        self.mkdir(posixpath.dirname(self.path(b)))
+        # Standard SFTP rename must reject an existing destination.
+        self.sftp.rename(self.path(a),self.path(b))
+    def remove(self,n):
+        self.sftp.remove(self.path(n))
+    def close(self):
+        self.client.close()

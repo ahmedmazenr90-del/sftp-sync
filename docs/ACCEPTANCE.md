@@ -1,0 +1,29 @@
+# Validation and Windows acceptance
+
+## Executed in development
+
+Linux, Python 3.12, Paramiko 5.1.0. Run `python -m pytest -q` from the repository root. Automated tests cover copy idempotency, source retention on conflicts/corruption, verified move backup, backup failure and timestamp retry, source mutation, local symlink escape, unsafe Windows names, nested download, crash-after-rename recovery, recent-file deferral, overlapping root rejection, exclusive commits, mirror quarantine/limits/empty-source guard, credential review alerts, missing destination recreation and cancellation.
+
+Loopback integration starts a real Paramiko SSH/SFTP server with password authentication. It verifies missing remote directories, upload and download moves with content readback, and rejection of a mismatched host fingerprint. It does not substitute for testing the actual provider's SFTP server implementation.
+
+## Windows release gate (not yet executed)
+
+- [ ] Run `build.bat` on a clean Windows x64 builder with Python 3.12. Preserve complete test and PyInstaller output.
+- [ ] Check the packaged executable starts without Python installed on a clean target; inspect antivirus/code-signing requirements.
+- [ ] Run elevated `setup.bat`, verify delayed auto start, LocalService identity, enabled service SID, protected executable/data ACLs and recovery settings.
+- [ ] Open UI as Administrator; verify a standard user cannot open protected config or read DPAPI blobs from ProgramData.
+- [ ] Configure test-only server and disabled job. Test correct/incorrect fingerprint, password, encrypted private key and passphrase.
+- [ ] Provision local/backup folders with `Grant-Path.ps1`; verify service creates nested local/remote paths, and refuses unauthorized paths without deleting source.
+- [ ] For domain shares, configure the actual service identity and verify share and NTFS access after reboot without an interactive login.
+- [ ] Test representative nested files, zero-byte files, large files, non-ASCII names, duplicate names, case collisions and Windows-incompatible remote filenames.
+- [ ] Compare source/destination SHA256 using independent tools; inspect backup and journal entries.
+- [ ] Interrupt network mid-transfer, terminate the service process, reboot the machine, and retry. Confirm no exposed partial finals and no duplicate timestamp filenames.
+- [ ] Test disk full, remote quota, permission loss, changed source and changed destination. Confirm sources survive failed move and backups.
+- [ ] Test mirror on disposable roots: extras go to recoverable trash, empty source blocks removal, >10 extras blocks removal. Restore an item and inspect audit.
+- [ ] Test stop/start, automatic crash restart and duplicate console-worker refusal; verify UI closes independently of service.
+- [ ] Rotate credentials with overlapping old/new authorization, test jobs, then revoke old authorization. Verify review-date warning.
+- [ ] Test upgrade, rollback and uninstall; confirm data preservation.
+- [ ] Run a 48–72-hour workload soak. Record idle/peak memory, CPU, files/second, transfer throughput, extra hash I/O, free space and worst-case stop duration.
+- [ ] Disable legacy WinSCP scheduler before the isolated production pilot. Maintain a reviewed rollback process.
+
+Do not mark these steps passed from source inspection or CI packaging alone. Archive actual results with the release.
