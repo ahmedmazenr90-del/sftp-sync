@@ -1,6 +1,6 @@
 # SFTP Sync — install with Setup.exe
 
-The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.3** produces one installer:
+The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.4** produces one installer:
 
 ```text
 release\Setup.exe
@@ -58,3 +58,11 @@ Automatic mode encrypts traffic but does not authenticate the server's identity;
 **Include subfolders defaults to False**, including older jobs without this setting. Only files immediately inside the configured source folder are considered. Set True explicitly to recurse into child folders. File pattern `text.txt` selects that exact root-relative name; `*.txt` selects all matching text files in the selected scope; `*` selects all files. In root-only mode, mirror also leaves destination subfolders untouched.
 
 For `/SFTP_TZW/B2B/text.txt` only: Remote path `/SFTP_TZW/B2B`, File pattern `text.txt`, Include subfolders False. Start with Copy while testing; Move deletes source files after verification/backup. A timestamp changes the destination name, not which source files match. Already completed moves are not automatically undone by changing the filter.
+
+## Names, timestamps and filename preservation
+
+Give each server and transfer job a **name** and optional **description**. Tables, server selection, health, history and CSV exports show friendly names; IDs remain internal and existing references are preserved. Older unnamed servers display their hostname; unnamed jobs display their direction and remote folder until you name them.
+
+History/health show readable **local Windows time**, for example `28-Oct-2026 10:33:50 PM`; the database retains the precise UTC audit values. Transfer details show source → destination instead of raw JSON/checksum data. Raw audit data remains stored.
+
+**Add date/time to filename (UTC)=False** and a blank prefix preserve source filenames. True intentionally renames new transfers, for example `test_2026-10-28_19-33-46_UTC.txt`. Different file versions arriving in the same second get `_2`, `_3`, etc. without overwriting an existing file. Previously transferred files are not renamed back; pending retries retain their originally journaled target name.

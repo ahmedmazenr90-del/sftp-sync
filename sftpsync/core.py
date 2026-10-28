@@ -260,8 +260,14 @@ class Engine:
                         target = row['target']
                     else:
                         p = PurePosixPath(name)
-                        suffix = dt.datetime.now(dt.timezone.utc).strftime('_%Y%m%dT%H%M%S%fZ') if j.get('timestamp') else ''
+                        suffix = dt.datetime.now(dt.timezone.utc).strftime('_%Y-%m-%d_%H-%M-%S_UTC') if j.get('timestamp') else ''
                         target = str(p.parent / (j.get('prefix','')+p.stem+suffix+p.suffix))
+                        if j.get('timestamp'):
+                            base=PurePosixPath(target); number=2
+                            while dst.exists(target) and digest(dst,target)!=checksum:
+                                if number>10000:
+                                    raise FileExistsError('Too many same-second filename conflicts')
+                                target=str(base.parent/(base.stem+f'_{number}'+base.suffix)); number+=1
                         c.execute('INSERT INTO transfers VALUES(?,?,?,?,?)',(j['id'],name,sig,target,'pending'))
                 if dst.exists(target):
                     # Only recover a previously committed transfer when its exact bytes match.

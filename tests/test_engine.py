@@ -226,3 +226,29 @@ def test_root_only_mirror_leaves_destination_subfolders_untouched(tmp_path):
     with remote.write('archive/keep.txt') as f: f.write(b'keep')
     e.run_job(j,{})
     assert remote.path('archive/keep.txt').read_bytes()==b'keep'
+
+
+def test_timestamp_readable_and_same_second_collision_preserves_both_versions(tmp_path):
+    source,store,j,remote,e=setup(tmp_path)
+    j['timestamp']=True
+    # Freeze filename formatting so updated source versions collide in the same second.
+    import sftpsync.core as core
+    real=core.dt.datetime
+    class Frozen(real):
+        @classmethod
+        def now(cls,tz=None): return cls(2026,10,28,19,33,50,tzinfo=dt.timezone.utc)
+    import datetime as dt
+    from unittest.mock import patch
+    with patch.object(core.dt,'datetime',Frozen):
+        e.run_job(j,{})
+        (source/'a.txt').write_bytes(b'updated');os.utime(source/'a.txt',(2,2))
+        e.run_job(j,{})
+    assert remote.path('a_2026-10-28_19-33-50_UTC.txt').read_bytes()==b'hello'
+    assert remote.path('a_2026-10-28_19-33-50_UTC_2.txt').read_bytes()==b'updated'
+
+
+def test_disabled_timestamp_preserves_source_filename(tmp_path):
+    source,store,j,remote,e=setup(tmp_path)
+    j['timestamp']=False
+    e.run_job(j,{})
+    assert [name for name,info in remote.files()]==['a.txt']

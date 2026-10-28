@@ -7,18 +7,27 @@ from tkinter import ttk, messagebox, filedialog
 import uuid
 from .core import Store
 from .security import data_root, protect, unprotect
+from .presentation import server_label, server_choices, job_label, local_time, history_display
 
 
 class UI:
     def __init__(self, smoke_test=False):
         self.smoke_test=smoke_test
-        self.store = Store(data_root()); self.cfg = self.store.config()
+        if smoke_test:
+            import tempfile
+            self._smoke_temp=tempfile.TemporaryDirectory(prefix='SftpSync-UI-test-')
+            self.store=Store(self._smoke_temp.name)
+            self.store.save({'servers':[{'id':'internal-server-id','name':'Oracle B2B','description':'Cloud exchange','host':'example.invalid','username':'smoke','password':'not-a-real-secret','host_key_mode':'automatic'}],
+                             'jobs':[{'id':'internal-job-id','name':'B2B Download','description':'Root TXT files','server':'internal-server-id','direction':'download','mode':'copy','local':str(Path(self._smoke_temp.name)/'files'),'remote':'/B2B','interval':60,'settle':30,'enabled':False}]})
+        else:
+            self.store=Store(data_root())
+        self.cfg=self.store.config()
         self.root = tk.Tk(); self.root.title('SFTP Sync — Management'); self.root.geometry('1100x720')
         self.status = tk.StringVar(value='Configure servers, then jobs. Changes apply on the next service scan.')
         ttk.Label(self.root,text='SFTP Sync',font=('Segoe UI',22,'bold')).pack(anchor='w',padx=20,pady=12)
         self.tabs = ttk.Notebook(self.root); self.tabs.pack(fill='both',expand=True,padx=20,pady=10)
-        self.servers = self.page('Servers',('id','host','port','username','host_key_mode'))
-        self.jobs = self.page('Transfer jobs',('id','server','direction','mode','enabled','local','remote'))
+        self.servers = self.page('Servers',('name','description','host','port','username','host_key_mode'))
+        self.jobs = self.page('Transfer jobs',('name','description','server','direction','mode','enabled','local','remote'))
         self.history = self.page('History',('at','job','event','detail'))
         self.health = self.page('Health',('job','at','ok','detail'))
         serverbar = ttk.Frame(self.servers.master); serverbar.pack(fill='x')
@@ -34,9 +43,16 @@ class UI:
         ttk.Label(self.root,textvariable=self.status).pack(anchor='w',padx=20,pady=5)
         self.refresh()
         if smoke_test:
-            self.server_dialog()
+            self.servers.selection_set('internal-server-id')
+            assert self.selected(self.servers)=='internal-server-id'
+            assert self.servers.item('internal-server-id')['values'][0]=='Oracle B2B'
+            assert self.jobs.item('internal-job-id')['values'][0]=='B2B Download'
+            self.server_dialog('internal-server-id')
+            self.job_dialog('internal-job-id')
             self.root.after(500,self.root.destroy)
         self.root.mainloop()
+        if smoke_test:
+            self._smoke_temp.cleanup()
     def self_test(self):
         import threading
         def worker():
@@ -52,22 +68,30 @@ class UI:
         frame = ttk.Frame(self.tabs); self.tabs.add(frame,text=title)
         tree = ttk.Treeview(frame,columns=columns,show='headings',height=18)
         for col in columns:
-            tree.heading(col,text=col.title()); tree.column(col,width=140)
+            titles={'at':'Time (local)','ok':'Status','host_key_mode':'Verification','mode':'Action'}
+            tree.heading(col,text=titles.get(col,col.title())); tree.column(col,width=190 if col in ('at','name','job') else 140)
         scroll = ttk.Scrollbar(frame,orient='horizontal',command=tree.xview)
         tree.configure(xscrollcommand=scroll.set)
         tree.pack(fill='both',expand=True); scroll.pack(fill='x')
         return tree
     def selected(self,tree):
         selection = tree.selection()
-        return tree.item(selection[0])['values'][0] if selection else None
+        return selection[0] if selection else None
     def refresh(self):
         self.cfg = self.store.config()
         with self.store.db() as c:
             health = [dict(r) for r in c.execute('SELECT * FROM health')]
-        for tree,rows in [(self.servers,self.cfg['servers']),(self.jobs,self.cfg['jobs']),(self.history,self.store.history()),(self.health,health)]:
+        servers={s['id']:s for s in self.cfg['servers']}
+        jobs={j['id']:j for j in self.cfg['jobs']}
+        server_rows=[{**s,'name':server_label(s),'host_key_mode':s.get('host_key_mode','pinned')} for s in self.cfg['servers']]
+        job_rows=[{**j,'name':job_label(j),'server':server_label(servers[j['server']]) if j['server'] in servers else 'Removed server'} for j in self.cfg['jobs']]
+        history_rows=[history_display(r,jobs) for r in self.store.history()]
+        health_rows=[{**r,'job':job_label(jobs[r['job']]) if r['job'] in jobs else 'Removed job','at':local_time(r['at']),'ok':'Healthy' if r['ok'] else 'Attention'} for r in health]
+        for tree,rows in [(self.servers,server_rows),(self.jobs,job_rows),(self.history,history_rows),(self.health,health_rows)]:
             tree.delete(*tree.get_children())
-            for r in rows:
-                tree.insert('', 'end',values=[r.get(k,'pinned' if k=='host_key_mode' else '') for k in tree['columns']])
+            for row in rows:
+                options={'iid':row['id']} if tree in (self.servers,self.jobs) else {}
+                tree.insert('', 'end',values=[row.get(k,'') for k in tree['columns']],**options)
     def remove(self,kind,tree):
         ident = self.selected(tree)
         if not ident or not messagebox.askyesno('Remove','Remove selected configuration? Files will remain.'):
@@ -111,7 +135,8 @@ class UI:
             ('fingerprint','Trusted host SHA256 fingerprint',False),('key_path','Private key absolute path (optional)',False),
             ('password','Password (blank keeps saved value)',True),('passphrase','Key passphrase (blank keeps saved value)',True),
             ('review_date','Credential review due (YYYY-MM-DD)',False)]]
-        fields.insert(2,('host_key_mode','Server verification',['automatic','pinned'],False))
+        fields[0:0]=[('name','Server name',None,False),('description','Description (optional)',None,False)]
+        fields.insert(4,('host_key_mode','Server verification',['automatic','pinned'],False))
         def save(v):
             if v.get('review_date'):
                 import datetime
@@ -189,15 +214,21 @@ class UI:
     def job_dialog(self,ident=None):
         original = next((j for j in self.cfg['jobs'] if j['id']==ident),{})
         initial = {'direction':'download','mode':'copy','interval':60,'settle':30,'pattern':'*','enabled':'False','timestamp':'False','recursive':'False',**original}
-        fields = [('server','Server ID',[s['id'] for s in self.cfg['servers']],False),
+        choices=server_choices(self.cfg['servers'])
+        initial['server']=next((label for label,value in choices.items() if value==original.get('server')),'')
+        fields = [('name','Job name',None,False),('description','Description (optional)',None,False),
+            ('server','Server',list(choices),False),
             ('direction','Direction',['upload','download'],False),('mode','Action',['copy','move','mirror'],False),
             ('local','Local absolute path / UNC path',None,False),('remote','Remote absolute path',None,False),
             ('backup','Local backup path (optional)',None,False),('pattern','File pattern (*, *.txt, text.txt)',None,False),
             ('recursive','Include subfolders',['False','True'],False),
-            ('prefix','Destination filename prefix',None,False),('timestamp','UTC timestamp in destination',['False','True'],False),
+            ('prefix','Destination filename prefix',None,False),('timestamp','Add date/time to filename (UTC)',['False','True'],False),
             ('interval','Scan interval seconds (10–86400)',None,False),('settle','Minimum source age seconds',None,False),
             ('enabled','Enable scheduled transfers',['False','True'],False)]
         def save(v):
+            if v['server'] not in choices:
+                raise ValueError('Select a server')
+            v['server']=choices[v['server']]
             v['id'] = original.get('id',uuid.uuid4().hex[:12])
             for k in ('interval','settle'):
                 v[k] = int(v[k])
@@ -220,7 +251,7 @@ class UI:
             try:
                 client.connect(s['host'],port=s['port'],username=s['username'],password=unprotect(s['password']) if s.get('password') else None,key_filename=s.get('key_path') or None,passphrase=unprotect(s['passphrase']) if s.get('passphrase') else None,allow_agent=False,look_for_keys=False,timeout=30,auth_timeout=30,banner_timeout=30)
                 channel=client.open_sftp(); channel.close()
-                result='SSH host identity, authentication and SFTP verified'
+                result='Authentication and SFTP verified'+(' (pinned server identity)' if s.get('host_key_mode','pinned')=='pinned' else ' (automatic server verification)')
             except Exception as e:
                 result='Connection failed: '+type(e).__name__
             finally:
@@ -231,6 +262,8 @@ class UI:
         filename = filedialog.asksaveasfilename(defaultextension='.csv')
         if filename:
             with open(filename,'w',newline='',encoding='utf-8-sig') as f:
-                writer = csv.DictWriter(f,fieldnames=['id','at','job','event','detail']); writer.writeheader()
-                for row in self.store.history():
+                writer = csv.DictWriter(f,fieldnames=['at','job','event','detail']); writer.writeheader()
+                jobs={j['id']:j for j in self.store.config()['jobs']}
+                for raw in self.store.history():
+                    row=history_display(raw,jobs)
                     writer.writerow({k: "'"+str(v) if str(v).startswith(('=','+','-','@')) else v for k,v in row.items()})
