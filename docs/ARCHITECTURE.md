@@ -8,7 +8,7 @@
 | `sftpsync/ui.py` | Administrator-only native Tk interface; no listening web port |
 | `sftpsync/service.py` | Windows service lifecycle and graceful stop request |
 | `sftpsync/core.py` | Scheduler, validation, local paths, journal, transfer and quarantine engine |
-| `sftpsync/remote.py` | Paramiko SFTP adapter, mandatory host identity pinning, remote directory creation |
+| `sftpsync/remote.py` | Paramiko SFTP adapter, configurable Automatic/Pinned host-key policy, remote directory creation |
 | `sftpsync/security.py` | DPAPI secrets and fixed ProgramData location |
 | `scripts` | Build/deployment, permissions, upgrade and credential provisioning |
 
@@ -18,7 +18,7 @@ The service owns an OS file lock to reject a concurrent console worker. SCM prev
 
 ## Transfer algorithm
 
-1. Connect with bounded timeouts, pinned server fingerprint and configured credentials. Create remote root components (0700 request) and local root if absent. Missing source roots are also created; a wrong empty source is not treated as permission to empty a mirror.
+1. Connect with bounded timeouts and configured credentials. Pinned mode verifies the configured fingerprint; Automatic mode accepts new/changed keys without prompts and does not authenticate server identity. Create remote root components (0700 request) and local root if absent. Missing source roots are also created; a wrong empty source is not treated as permission to empty a mirror.
 2. Inventory regular files recursively, omitting symbolic links, Windows junctions and reserved `.sftpsync-` temporary/quarantine names. Paths must remain within the configured root and be Windows-safe.
 3. Apply include glob and minimum source age. Hash eligible source bytes, confirm metadata unchanged, and journal a stable destination filename. UTC timestamps are chosen once per source version and reused on retry.
 4. Copy through a unique temporary file at the destination. Flush and locally fsync, then compare source and destination SHA256. Rename without overwriting an existing final filename.
