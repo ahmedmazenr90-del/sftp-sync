@@ -11,7 +11,7 @@ try {
     Write-Host '[2/7] Import-check all Windows, crypto, UI and packaging dependencies'
     Invoke-Native -File $python -Arguments @('-I',(Join-Path $RepoRoot 'tools\check_runtime.py'),'build')
     Write-Host '[3/7] Run transfer and real SSH integration tests'
-    Invoke-Native -File $python -Arguments @('-m','pytest','-q','--junitxml=logs\tests.xml')
+    Invoke-Native -File $python -Arguments @('-m','pytest','tests','-q','--junitxml=logs\tests.xml')
     Write-Host '[4/7] Compile service with its bundled runtime folder'
     $imports=@('--hidden-import','win32timezone','--hidden-import','servicemanager','--hidden-import','win32serviceutil','--hidden-import','win32crypt','--hidden-import','sftpsync.service','--collect-all','paramiko')
     Invoke-Native -File $python -Arguments (@('-m','PyInstaller','--noconfirm','--clean','--noupx','--onedir','--contents-directory','runtime','--name','SftpSync')+$imports+@('main.py'))
