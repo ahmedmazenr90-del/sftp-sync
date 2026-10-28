@@ -7,6 +7,13 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+      - name: Seed stale outputs to verify clean builds
+        shell: powershell
+        run: |
+          foreach ($folder in @('build','dist','release')) {
+            New-Item $folder -ItemType Directory -Force | Out-Null
+            'stale previous output' | Set-Content "$folder\stale-output.txt"
+          }
       - name: Build app, service and Setup.exe using committed offline dependencies
         shell: cmd
         env:
@@ -16,6 +23,9 @@ jobs:
         shell: powershell
         run: |
           $ErrorActionPreference='Stop'
+          foreach ($folder in @('build','dist','release')) {
+            if (Test-Path "$folder\stale-output.txt") { throw "Build did not clear $folder" }
+          }
           $setup=(Resolve-Path release\Setup.exe).Path
           $log=(Join-Path $PWD 'logs\setup-ci.log')
           $p=Start-Process $setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',('/LOG="'+$log+'"')) -Wait -PassThru

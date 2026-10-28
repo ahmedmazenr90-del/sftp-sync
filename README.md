@@ -25,6 +25,8 @@ Extract/clone the complete repository to a writable local Windows x64 folder, th
 build.bat
 ```
 
+**Every build first empties and recreates `build`, `dist`, and `release`**, so old EXEs/installers cannot be mistaken for new output. Close any application running from those folders before building. Source files, bundled dependencies, logs and installed application data are retained.
+
 All requirements are included: Python 3.13.12 full installer (three verified parts), 22 locked Windows dependency wheels, and Inno Setup 6.7.3 installer/compiler. The build verifies hashes, initializes its local tools, runs tests, compiles the desktop app and service, tests the compiled runtime and creates **release\Setup.exe**. No build-time downloads are required. Logs are in `logs\build-latest.log`.
 
 The compiler is initialized under `runtime\inno`, Python under `runtime\python`, and packages in `.venv-offline`. These are development tools; the final Setup.exe carries only what the installed application needs. Compiled intermediate files in `dist` are not the deployment package.

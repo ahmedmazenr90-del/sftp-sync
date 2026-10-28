@@ -7,6 +7,24 @@ Start-Transcript -Path 'logs\build-latest.log' -Force | Out-Null
 $originalTemp=$env:TEMP
 $originalTmp=$env:TMP
 try {
+    # Remove stale installers/binaries before any build stage can fail.
+    Write-Host '[CLEAN] Clearing generated build, dist and release folders'
+    foreach ($name in @('build','dist','release')) {
+        $destination=Join-Path $RepoRoot $name
+        if (Test-Path -LiteralPath $destination) {
+            $item=Get-Item -LiteralPath $destination -Force
+            if (!$item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw "Cannot clean $destination because it is not a regular generated directory."
+            }
+            try {
+                Remove-Item -LiteralPath $destination -Recurse -Force -ErrorAction Stop
+            } catch {
+                throw "Cannot clear $destination. Close applications using its files, then rebuild. $($_.Exception.Message)"
+            }
+        }
+        New-Item -Path $destination -ItemType Directory -ErrorAction Stop | Out-Null
+        Write-Host ('[CLEAN] Ready: '+$destination)
+    }
     # A private directory per build avoids stale/elevated pytest profile folders.
     $buildWorkspace=Join-Path (Join-Path $RepoRoot 'logs') ('build-work-'+[Guid]::NewGuid().ToString('N'))
     $buildTemp=Join-Path $buildWorkspace 'temp'
