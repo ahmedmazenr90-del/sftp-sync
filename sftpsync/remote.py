@@ -100,3 +100,20 @@ class Remote:
         self.sftp.remove(self.path(n))
     def close(self):
         self.client.close()
+
+
+def scan_fingerprint(host, port=22):
+    """Read the presented SSH host key without sending credentials or trusting it."""
+    import socket
+    import paramiko
+    if not host.strip() or not 1 <= int(port) <= 65535:
+        raise ValueError('A hostname and valid port are required')
+    with socket.create_connection((host.strip(),int(port)),timeout=15) as connection:
+        transport=paramiko.Transport(connection)
+        try:
+            transport.banner_timeout=15
+            transport.start_client(timeout=15)
+            key=transport.get_remote_server_key()
+            return {'fingerprint':fingerprint(key),'algorithm':key.get_name(),'bits':key.get_bits()}
+        finally:
+            transport.close()

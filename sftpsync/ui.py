@@ -33,6 +33,7 @@ class UI:
         ttk.Label(self.root,textvariable=self.status).pack(anchor='w',padx=20,pady=5)
         self.refresh()
         if smoke_test:
+            self.server_dialog()
             self.root.after(500,self.root.destroy)
         self.root.mainloop()
     def self_test(self):
@@ -77,7 +78,7 @@ class UI:
             self.store.save(cfg); self.refresh(); return True
         except Exception as e:
             messagebox.showerror('Configuration',str(e)); return False
-    def form(self,title,fields,initial,save):
+    def form(self,title,fields,initial,save,extras=None):
         dialog = tk.Toplevel(self.root); dialog.title(title); dialog.geometry('780x680'); dialog.grab_set()
         values = {}
         for i,(key,label,choices,secret) in enumerate(fields):
@@ -95,7 +96,9 @@ class UI:
                     dialog.destroy()
             except Exception as e:
                 messagebox.showerror(title,str(e),parent=dialog)
-        ttk.Button(dialog,text='Save',command=submit).grid(row=len(fields),column=1,pady=12)
+        if extras:
+            extras(dialog,values,len(fields))
+        ttk.Button(dialog,text='Save',command=submit).grid(row=len(fields)+(1 if extras else 0),column=1,pady=12)
     def server_dialog(self,ident=None):
         original = next((s for s in self.cfg['servers'] if s['id']==ident),{})
         initial = dict(original); initial.update(password='',passphrase=''); initial.setdefault('port',22)
@@ -113,7 +116,54 @@ class UI:
                 v[k] = protect(v[k]) if v[k] else original.get(k,'')
             cfg = self.store.config(); cfg['servers'] = [s for s in cfg['servers'] if s['id']!=v['id']]+[v]
             return self.save(cfg)
-        self.form('SFTP server',fields,initial,save)
+        def extras(dialog,values,row):
+            bar=ttk.Frame(dialog); bar.grid(row=row,column=0,columnspan=2,sticky='ew',padx=10,pady=8)
+            button=ttk.Button(bar,text='Get fingerprint'); button.pack(side='left',padx=5)
+            note=tk.StringVar(value='Password login: leave private key and key passphrase blank.')
+            ttk.Label(bar,textvariable=note,wraplength=470).pack(side='left',padx=5)
+            def discover():
+                host=values['host'].get().strip()
+                try:
+                    port=int(values['port'].get())
+                    if not host or not 1<=port<=65535:
+                        raise ValueError()
+                except ValueError:
+                    messagebox.showerror('Get fingerprint','Enter the hostname and a valid port first.',parent=dialog)
+                    return
+                button.configure(state='disabled'); note.set('Reading SSH host key. No password is sent...')
+                def display(result,error):
+                    if not dialog.winfo_exists():
+                        return
+                    button.configure(state='normal')
+                    if error:
+                        note.set('Could not read the server key.')
+                        messagebox.showerror('Get fingerprint','Unable to contact the SSH server: '+error,parent=dialog)
+                        return
+                    # A changed field while scanning must not pin a different endpoint.
+                    if values['host'].get().strip()!=host or values['port'].get()!=str(port):
+                        note.set('Server details changed. Get the fingerprint again.'); return
+                    pin=result['fingerprint']
+                    existing=values['fingerprint'].get().strip()
+                    change='This differs from the fingerprint currently entered.\n\n' if existing and existing!=pin else ''
+                    text=(change+f"Server: {host}:{port}\nKey: {result['algorithm']} ({result['bits']} bits)\n\n{pin}\n\n"
+                          'Compare this with your trusted WinSCP session or the fingerprint supplied by your provider. '
+                          'Reading a key alone does not verify the server.\n\nHave you verified it and want to use this fingerprint?')
+                    if messagebox.askyesno('Verify server identity',text,parent=dialog,default='no'):
+                        values['fingerprint'].set(pin); note.set('Fingerprint selected. Click Save, then Test selected.')
+                    else:
+                        note.set('Fingerprint was not changed.')
+                def worker():
+                    from .remote import scan_fingerprint
+                    try:
+                        result=scan_fingerprint(host,port); error=None
+                    except Exception as exc:
+                        result=None; error=type(exc).__name__
+                    if self.root.winfo_exists():
+                        self.root.after(0,lambda:display(result,error))
+                import threading
+                threading.Thread(target=worker,daemon=True).start()
+            button.configure(command=discover)
+        self.form('SFTP server',fields,initial,save,extras=extras)
     def job_dialog(self,ident=None):
         original = next((j for j in self.cfg['jobs'] if j['id']==ident),{})
         initial = {'direction':'download','mode':'copy','interval':60,'settle':30,'pattern':'*','enabled':'False','timestamp':'False',**original}

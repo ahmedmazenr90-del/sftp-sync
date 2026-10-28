@@ -1,6 +1,6 @@
 # SFTP Sync — install with Setup.exe
 
-The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.0** produces one installer:
+The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.1** produces one installer:
 
 ```text
 release\Setup.exe
@@ -46,3 +46,7 @@ Scheduled one-way upload/download; copy, verified move and recoverable mirror qu
 The previous folder-based release passed Windows Server 2022 CI, including real SSH/SFTP tests, compiled self-tests and service lifecycle. The new Setup.exe pipeline additionally tests the real installation wizard in unattended mode, desktop UI initialization, repair/data preservation and uninstall. Check the latest [GitHub Actions run](https://github.com/ahmedmazenr90-del/sftp-sync/actions) for the result of the installer version you download. Interactive wizard use and your actual provider/workload still require acceptance testing.
 
 [Operations](docs/OPERATIONS.md) · [Offline build details](docs/OFFLINE.md) · [Security](docs/SECURITY.md) · [Architecture](docs/ARCHITECTURE.md) · [Acceptance](docs/ACCEPTANCE.md) · [Feature scope](docs/SCOPE.md)
+
+## First SFTP connection with a username/password
+
+In Add server, enter the hostname, port (normally 22), username and password. Leave private-key path and key passphrase blank for password authentication. Click **Get fingerprint**: the app reads the public SSH host key without sending your username/password. Compare the displayed SHA256 fingerprint with a trusted WinSCP connection (Session → Server/Protocol Information) or ask your provider to confirm it. Confirm only after verification, then Save and select **Test selected**. The app pins that key for future connections and does not silently accept a changed key.

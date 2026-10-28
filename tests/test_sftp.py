@@ -94,3 +94,12 @@ def test_host_key_mismatch_is_rejected(server):
     config,root=server
     config['fingerprint']='SHA256:incorrect'
     with pytest.raises(paramiko.SSHException): Remote(config,'/',lambda value:value)
+
+
+def test_discover_host_fingerprint_without_credentials(server):
+    from sftpsync.remote import scan_fingerprint
+    config,root=server
+    result=scan_fingerprint(config['host'],config['port'])
+    assert result['fingerprint']==config['fingerprint']
+    assert result['algorithm']=='ssh-rsa'
+    assert result['bits']==2048
