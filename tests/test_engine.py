@@ -172,3 +172,19 @@ def test_cancelled_copy_keeps_source(tmp_path):
     stop=threading.Event(); stop.set()
     with pytest.raises(InterruptedError): copy_verified(a,'x',b,'x',stop)
     assert a.path('x').exists() and not b.path('x').exists()
+
+
+def test_copy_changed_to_move_removes_after_verification(tmp_path):
+    source,store,j,remote,e=setup(tmp_path)
+    e.run_job(j,{})
+    j['mode']='move'
+    e.run_job(j,{})
+    assert not (source/'a.txt').exists()
+
+
+def test_backup_enabled_after_copy(tmp_path):
+    source,store,j,remote,e=setup(tmp_path)
+    e.run_job(j,{})
+    j['backup']=str(tmp_path/'backup')
+    e.run_job(j,{})
+    assert next((tmp_path/'backup').rglob('a.txt')).read_bytes()==b'hello'

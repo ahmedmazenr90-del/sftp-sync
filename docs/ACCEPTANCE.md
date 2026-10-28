@@ -2,7 +2,7 @@
 
 ## Executed in development
 
-Linux, Python 3.12, Paramiko 5.1.0. Run `python -m pytest -q` from the repository root. Automated tests cover copy idempotency, source retention on conflicts/corruption, verified move backup, backup failure and timestamp retry, source mutation, local symlink escape, unsafe Windows names, nested download, crash-after-rename recovery, recent-file deferral, overlapping root rejection, exclusive commits, mirror quarantine/limits/empty-source guard, credential review alerts, missing destination recreation and cancellation.
+Linux, Python 3.12, Paramiko 5.1.0. **29 tests passed** in the final automated run before packaging; later additions, if any, are recorded in TEST-RESULTS.txt. Run `python -m pytest -q` from the repository root. Automated tests cover copy idempotency, source retention on conflicts/corruption, verified move backup, backup failure and timestamp retry, source mutation, local symlink escape, unsafe Windows names, nested download, crash-after-rename recovery, recent-file deferral, overlapping root rejection, exclusive commits, mirror quarantine/limits/empty-source guard, credential review alerts, missing destination recreation and cancellation.
 
 Loopback integration starts a real Paramiko SSH/SFTP server with password authentication. It verifies missing remote directories, upload and download moves with content readback, and rejection of a mismatched host fingerprint. It does not substitute for testing the actual provider's SFTP server implementation.
 

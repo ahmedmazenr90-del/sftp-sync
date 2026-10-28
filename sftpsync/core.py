@@ -240,7 +240,7 @@ class Engine:
                 sig = f'{info[0]}:{info[1]}:{checksum}'
                 with self.store.db() as c:
                     row = c.execute('SELECT * FROM transfers WHERE job=? AND path=? AND signature=?',(j['id'],name,sig)).fetchone()
-                    if row and row['state']=='done' and dst.exists(row['target']):
+                    if row and row['state']=='done' and j['mode']!='move' and not backup and dst.exists(row['target']):
                         if digest(dst,row['target']) != checksum:
                             raise FileExistsError('Destination changed after previous transfer')
                         continue
