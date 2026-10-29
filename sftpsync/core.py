@@ -62,6 +62,21 @@ CREATE TABLE IF NOT EXISTS health(job TEXT PRIMARY KEY, at TEXT, ok INTEGER, det
     def event(self, job, event, detail):
         with self.db() as c:
             c.execute('INSERT INTO history(at,job,event,detail) VALUES(?,?,?,?)', (utc(),job,event,str(detail)))
+        # Mirror job audit events into one readable daily file beside backups.
+        cfg=self.config()
+        profile=next((j for j in cfg['jobs'] if j['id']==job),None)
+        if profile and profile.get('backup'):
+            folder=Path(profile['backup'])/dt.datetime.now().strftime('%Y-%m-%d')
+            folder.mkdir(parents=True,exist_ok=True)
+            entry={'time':dt.datetime.now().astimezone().isoformat(timespec='seconds'),
+                   'job':profile.get('name') or profile.get('remote','Transfer'),
+                   'direction':profile.get('direction'),'action':profile.get('mode'),
+                   'local':profile.get('local'),'remote':profile.get('remote'),
+                   'event':event,'detail':str(detail)}
+            with self.lock, (folder/'history.log').open('a',encoding='utf-8') as log:
+                log.write(json.dumps(entry,ensure_ascii=False)+'\n')
+                log.flush()
+                os.fsync(log.fileno())
     def health(self, job, ok, detail):
         with self.db() as c:
             c.execute('INSERT OR REPLACE INTO health VALUES(?,?,?,?)', (job,utc(),int(ok),detail))
@@ -288,9 +303,11 @@ class Engine:
                             archive=saved['target']
                         else:
                             p=PurePosixPath(name)
-                            stamp=dt.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
-                            base=p.stem+'_'+stamp
+                            day=dt.datetime.now().strftime('%Y-%m-%d')
+                            base=day+'/'+p.stem
                             archive=base+p.suffix
+                            if archive.lower()==day+'/history.log':
+                                archive=base+'_2'+p.suffix
                             number=2
                             while backup.exists(archive) or c.execute('SELECT 1 FROM backups WHERE root=? AND target=?',(backup_root,archive)).fetchone():
                                 archive=base+f'_{number}'+p.suffix
@@ -301,6 +318,7 @@ class Engine:
                             raise IOError('Backup conflict')
                     else:
                         copy_verified(src,name,backup,archive,self.stop)
+                    self.store.event(j['id'],'backup_verified',json.dumps({'source':name,'backup':archive,'sha256':checksum}))
                 with self.store.db() as c:
                     c.execute("UPDATE transfers SET state='committed' WHERE job=? AND path=? AND signature=?",(j['id'],name,sig))
                 if j['mode']=='move':

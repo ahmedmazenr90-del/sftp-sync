@@ -30,7 +30,7 @@ def test_move_with_backup(tmp_path):
     source,store,j,remote,e=setup(tmp_path,'move',True)
     e.run_job(j,{})
     assert not (source/'a.txt').exists()
-    assert next((tmp_path/'backup').glob('a_*.txt')).read_bytes()==b'hello'
+    assert next((tmp_path/'backup').rglob('a.txt')).read_bytes()==b'hello'
 
 
 def test_conflict_retains_source(tmp_path):
@@ -187,7 +187,7 @@ def test_backup_enabled_after_copy(tmp_path):
     e.run_job(j,{})
     j['backup']=str(tmp_path/'backup')
     e.run_job(j,{})
-    assert next((tmp_path/'backup').glob('a_*.txt')).read_bytes()==b'hello'
+    assert next((tmp_path/'backup').rglob('a.txt')).read_bytes()==b'hello'
 
 
 @pytest.mark.parametrize('direction',['upload','download'])
@@ -254,17 +254,33 @@ def test_disabled_timestamp_preserves_source_filename(tmp_path):
     assert [name for name,info in remote.files()]==['a.txt']
 
 
-def test_flat_readable_backup_and_retry(tmp_path):
+def test_daily_backup_and_retry(tmp_path):
     source,store,j,remote,e=setup(tmp_path,backup=True)
     j['recursive']=True
     (source/'nested').mkdir()
     (source/'nested'/'a.txt').write_bytes(b'other')
     os.utime(source/'nested'/'a.txt',(1,1))
     e.run_job(j,{})
-    files=list((tmp_path/'backup').iterdir())
-    assert len(files)==2 and all(p.is_file() for p in files)
+    import datetime
+    folder=tmp_path/'backup'/datetime.datetime.now().strftime('%Y-%m-%d')
+    files=list(folder.glob('*.txt'))
+    assert {p.name for p in files}=={'a.txt','a_2.txt'}
     assert {p.read_bytes() for p in files}=={b'hello',b'other'}
-    import re
-    assert all(re.fullmatch(r'a_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:_\d+)?\.txt',p.name) for p in files)
     e.run_job(j,{})
-    assert set((tmp_path/'backup').iterdir())==set(files)
+    assert set(folder.glob('*.txt'))==set(files)
+
+
+def test_daily_log_contains_job_history(tmp_path):
+    source,store,j,remote,e=setup(tmp_path,'move',True)
+    j['name']='B2B Download'
+    # Store the operational profile as the UI/service normally do.
+    with store.db() as c:
+        import json
+        c.execute('UPDATE settings SET body=?',(json.dumps({'servers':[],'jobs':[j]}),))
+    e.run_job(j,{})
+    logs=list((tmp_path/'backup').rglob('*.log'))
+    assert len(logs)==1 and logs[0].name=='history.log'
+    rows=[json.loads(line) for line in logs[0].read_text().splitlines()]
+    assert [r['event'] for r in rows]==['backup_verified','transferred']
+    assert all(r['job']=='B2B Download' and r['action']=='move' for r in rows)
+    assert 'a.txt' in rows[-1]['detail']
