@@ -72,3 +72,5 @@ Set the job's Backup folder to `C:\SftpSync\Backup`. New files go into local-dat
 
 ### Appearance
 The management window has a Theme selector: **Follow Windows** (default), **Light**, or **Dark**. Follow Windows tracks the signed-in user’s Windows app color setting while the app is open. The choice is saved per Windows user and does not change service settings. Tables, tabs, controls and configuration forms follow the selected palette. Windows-owned file pickers, message boxes and title bars use the appearance supplied by Windows/Tk.
+
+Light mode preserves the original native Windows controls and spacing. Dark mode uses a separate dark palette with compact controls; switching back to Light restores the untouched Windows theme.

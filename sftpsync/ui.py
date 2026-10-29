@@ -59,6 +59,10 @@ class UI:
             for mode in ('Dark','Light','Follow Windows'):
                 self.appearance.select(mode)
                 assert self.appearance.mode==mode
+                if mode=='Light':
+                    assert ttk.Style(self.root).theme_use()==self.appearance.native_theme
+                if mode=='Dark':
+                    assert ttk.Style(self.root).theme_use()==self.appearance.dark_theme
                 assert json.loads(self.appearance.path.read_text())['theme']==mode
             self.servers.selection_set('internal-server-id')
             assert self.selected(self.servers)=='internal-server-id'
