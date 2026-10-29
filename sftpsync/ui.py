@@ -75,12 +75,41 @@ class UI:
                     assert tree.column(col,'width') >= 60
                     assert tree.column(col,'stretch')
             assert self.root.minsize()==(1100,720)
+            self.appearance.select('Dark')
             self.server_dialog('internal-server-id')
             self.job_dialog('internal-job-id')
-            self.root.after(500,self.root.destroy)
+            self._caption_failure=None
+            def check_popup_captions():
+                try:
+                    import os
+                    if os.name=='nt':
+                        import ctypes
+                        from ctypes import wintypes
+                        user32=ctypes.windll.user32
+                        user32.GetAncestor.argtypes=[wintypes.HWND,wintypes.UINT]
+                        user32.GetAncestor.restype=wintypes.HWND
+                        getter=ctypes.windll.dwmapi.DwmGetWindowAttribute
+                        getter.argtypes=[wintypes.HWND,wintypes.DWORD,ctypes.c_void_p,wintypes.DWORD]
+                        windows=[self.root]+[w for w in self.root.winfo_children() if w.winfo_class()=='Toplevel']
+                        assert len(windows)==3
+                        for mode,expected in (('Dark',1),('Light',0)):
+                            self.appearance.select(mode)
+                            self.appearance.set_title_bars()
+                            for window in windows:
+                                hwnd=user32.GetAncestor(window.winfo_id(),2)
+                                value=ctypes.c_int()
+                                if getter(hwnd,20,ctypes.byref(value),ctypes.sizeof(value))==0:
+                                    assert value.value==expected, 'Popup caption did not follow '+mode
+                except Exception as error:
+                    self._caption_failure=error
+                finally:
+                    self.root.destroy()
+            self.root.after(600,check_popup_captions)
         self.root.mainloop()
         if smoke_test:
             self._smoke_temp.cleanup()
+            if self._caption_failure:
+                raise self._caption_failure
     def self_test(self):
         import threading
         def worker():
@@ -146,7 +175,7 @@ class UI:
         except Exception as e:
             messagebox.showerror('Configuration',str(e)); return False
     def form(self,title,fields,initial,save,extras=None):
-        dialog = tk.Toplevel(self.root); dialog.configure(background=ttk.Style(self.root).lookup('TFrame','background')); dialog.title(title); dialog.geometry('780x680'); dialog.grab_set(); self.root.after_idle(self.appearance.set_title_bars)
+        dialog = tk.Toplevel(self.root); dialog.configure(background=ttk.Style(self.root).lookup('TFrame','background')); dialog.title(title); dialog.geometry('780x680'); dialog.grab_set(); self.appearance.track_window(dialog)
         values = {}; controls={}
         for i,(key,label,choices,secret) in enumerate(fields):
             label_widget=ttk.Label(dialog,text=label)

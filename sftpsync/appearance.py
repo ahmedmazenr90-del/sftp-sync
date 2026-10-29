@@ -35,10 +35,24 @@ class Appearance:
         self.native_bg=style.lookup('TFrame','background') or root.cget('background')
         self.native_button_padding=style.lookup('TButton','padding') or (3,3)
         self.native_tab_padding=style.lookup('TNotebook.Tab','padding') or (4,2)
-        root.bind('<Map>',lambda event: root.after_idle(self.set_title_bars) if event.widget is root else None,add='+')
+        self.track_window(root)
         self.dark=None
         self.apply()
         self.root.after(2000,self.poll)
+
+    def track_window(self,window):
+        """Apply captions after each native window is mapped, not only creation."""
+        def mapped(event):
+            if event.widget is not window:
+                return
+            def update():
+                if window.winfo_exists():
+                    self.set_title_bars()
+            window.after_idle(update)
+            # Tk may finish/recreate its native wrapper after the first idle.
+            window.after(100,update)
+            window.after(300,update)
+        window.bind('<Map>',mapped,add='+')
 
     def select(self,mode):
         if mode not in MODES:
@@ -113,14 +127,14 @@ class Appearance:
             import ctypes
             from ctypes import wintypes
             user32=ctypes.windll.user32
-            user32.GetParent.argtypes=[wintypes.HWND]
-            user32.GetParent.restype=wintypes.HWND
+            user32.GetAncestor.argtypes=[wintypes.HWND,wintypes.UINT]
+            user32.GetAncestor.restype=wintypes.HWND
             dwm=ctypes.windll.dwmapi.DwmSetWindowAttribute
             dwm.argtypes=[wintypes.HWND,wintypes.DWORD,ctypes.c_void_p,wintypes.DWORD]
             value=ctypes.c_int(bool(self.dark))
             def visit(widget):
                 if widget is self.root or widget.winfo_class()=='Toplevel':
-                    hwnd=user32.GetParent(widget.winfo_id()) or widget.winfo_id()
+                    hwnd=user32.GetAncestor(widget.winfo_id(),2) or widget.winfo_id()
                     if dwm(hwnd,20,ctypes.byref(value),ctypes.sizeof(value))!=0:
                         dwm(hwnd,19,ctypes.byref(value),ctypes.sizeof(value))
                     # Windows 11 permits explicit caption/text/border colors.
