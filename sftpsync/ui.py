@@ -144,7 +144,7 @@ class UI:
         except Exception as e:
             messagebox.showerror('Configuration',str(e)); return False
     def form(self,title,fields,initial,save,extras=None):
-        dialog = tk.Toplevel(self.root); dialog.configure(background=ttk.Style(self.root).lookup('TFrame','background')); dialog.title(title); dialog.geometry('780x680'); dialog.grab_set()
+        dialog = tk.Toplevel(self.root); dialog.configure(background=ttk.Style(self.root).lookup('TFrame','background')); dialog.title(title); dialog.geometry('780x680'); dialog.grab_set(); self.root.after_idle(self.appearance.set_title_bars)
         values = {}; controls={}
         for i,(key,label,choices,secret) in enumerate(fields):
             label_widget=ttk.Label(dialog,text=label)

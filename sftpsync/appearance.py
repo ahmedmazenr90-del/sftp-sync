@@ -58,7 +58,7 @@ class Appearance:
         if dark==self.dark:
             return
         self.dark=dark
-        bg,field,fg,button,border=('#202020','#292929','#f3f3f3','#333333','#555555') if dark else ('#f3f3f3','#ffffff','#171717','#e5e5e5','#aaaaaa')
+        bg,field,fg,button,border=('#24292e','#24292e','#ffffff','#2f363d','#444d56') if dark else ('#f3f3f3','#ffffff','#171717','#e5e5e5','#aaaaaa')
         style=ttk.Style(self.root)
         style.theme_use(self.dark_theme if dark else self.native_theme)
         if not dark:
@@ -66,24 +66,36 @@ class Appearance:
             self.set_window_colors(bg,field,fg)
             return
         style.configure('.',background=bg,foreground=fg,fieldbackground=field,bordercolor=border,lightcolor=border,darkcolor=border)
-        style.configure('TButton',background=button,padding=self.native_button_padding,borderwidth=1,relief='flat')
+        style.configure('TButton',background=button,padding=(8,4),borderwidth=1,relief='flat',lightcolor=button,darkcolor=button)
+        style.configure('TFrame',background=bg)
+        style.configure('TEntry',borderwidth=1,lightcolor='#1b1f23',darkcolor='#1b1f23',bordercolor=border)
+        style.configure('TCombobox',borderwidth=1,lightcolor='#1b1f23',darkcolor='#1b1f23',bordercolor=border)
+        # Remove the inherited 3-D field surround rather than recoloring it.
+        style.layout('Treeview',[('Treeview.treearea',{'sticky':'nswe'})])
+        style.layout('Treeview.Heading',[('Treeheading.padding',{'sticky':'nswe','children':[
+            ('Treeheading.image',{'side':'right','sticky':''}),
+            ('Treeheading.text',{'sticky':'we'})]})])
         style.map('TButton',background=[('active',border)],foreground=[('disabled','#888888')])
         style.configure('TEntry',fieldbackground=field,foreground=fg,insertcolor=fg)
         style.configure('TCombobox',fieldbackground=field,foreground=fg,arrowcolor=fg)
         style.map('TCombobox',fieldbackground=[('readonly',field)],foreground=[('readonly',fg)],selectbackground=[('readonly',field)],selectforeground=[('readonly',fg)])
         style.configure('Treeview',background=field,fieldbackground=field,foreground=fg)
         style.configure('Treeview',borderwidth=0,relief='flat')
-        style.configure('Treeview.Heading',background=button,foreground=fg,borderwidth=0,relief='flat',padding=(3,0))
-        style.map('Treeview',background=[('selected','#005a9e')],foreground=[('selected','#ffffff')])
+        style.configure('Treeview.Heading',background='#1b1f23',foreground='#c8c9cb',borderwidth=0,relief='flat',padding=(6,5))
+        style.map('Treeview',background=[('selected','#0366d6')],foreground=[('selected','#ffffff')])
         style.map('Treeview.Heading',background=[('active',border)])
-        style.configure('TNotebook.Tab',background=button,foreground=fg,padding=self.native_tab_padding,borderwidth=0)
-        style.map('TNotebook.Tab',background=[('selected',field)],foreground=[('selected',fg)])
+        style.configure('TNotebook.Tab',background='#1b1f23',foreground='#c8c9cb',padding=(10,5),borderwidth=0,lightcolor=bg,darkcolor=bg)
+        style.map('TNotebook.Tab',background=[('selected','#0366d6'),('active',button)],foreground=[('selected',fg),('active',fg)])
         style.configure('TNotebook',borderwidth=0,tabmargins=(0,0,0,0))
-        style.configure('Horizontal.TScrollbar',borderwidth=0,arrowsize=14)
+        style.configure('Horizontal.TScrollbar',background=button,troughcolor='#1b1f23',bordercolor=bg,lightcolor=button,darkcolor=button,borderwidth=0,arrowsize=14)
+        style.map('Horizontal.TScrollbar',background=[('active',border),('pressed',border)])
         self.set_window_colors(bg,field,fg)
 
     def set_window_colors(self,bg,field,fg):
         self.root.configure(background=bg)
+        # Let Windows draw a dark title bar where supported (Windows 10/11).
+        if os.name=='nt':
+            self.root.after_idle(self.set_title_bars)
         self.root.option_add('*TCombobox*Listbox.background',field)
         self.root.option_add('*TCombobox*Listbox.foreground',fg)
         self.root.option_add('*TCombobox*Listbox.selectBackground','#005a9e')
@@ -94,3 +106,24 @@ class Appearance:
             for child in widget.winfo_children():
                 windows(child)
         windows(self.root)
+
+    def set_title_bars(self):
+        try:
+            import ctypes
+            from ctypes import wintypes
+            user32=ctypes.windll.user32
+            user32.GetParent.argtypes=[wintypes.HWND]
+            user32.GetParent.restype=wintypes.HWND
+            dwm=ctypes.windll.dwmapi.DwmSetWindowAttribute
+            dwm.argtypes=[wintypes.HWND,wintypes.DWORD,ctypes.c_void_p,wintypes.DWORD]
+            value=ctypes.c_int(bool(self.dark))
+            def visit(widget):
+                if widget is self.root or widget.winfo_class()=='Toplevel':
+                    hwnd=user32.GetParent(widget.winfo_id()) or widget.winfo_id()
+                    if dwm(hwnd,20,ctypes.byref(value),ctypes.sizeof(value))!=0:
+                        dwm(hwnd,19,ctypes.byref(value),ctypes.sizeof(value))
+                for child in widget.winfo_children():
+                    visit(child)
+            visit(self.root)
+        except (AttributeError,OSError):
+            pass
