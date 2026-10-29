@@ -69,3 +69,6 @@ History/health show readable **local Windows time**, for example `28-Oct-2026 10
 
 ### Daily backups and logs
 Set the job's Backup folder to `C:\SftpSync\Backup`. New files go into local-date folders, for example `Backup/2026-10-29/text.txt`. Original filenames are kept; collisions get `_2`, `_3`, etc. Files are verified and never overwritten. Retries reuse the journaled backup path. Each date folder contains one `history.log` shared by all configured jobs using that backup folder, with timestamp, job name, direction, action, local/remote paths, backup verification, transfer results and failures. Each line is a complete JSON record readable in a text editor. The SQLite audit remains available in the app. Existing older backups are retained without moving them.
+
+### Appearance
+The management window has a Theme selector: **Follow Windows** (default), **Light**, or **Dark**. Follow Windows tracks the signed-in user’s Windows app color setting while the app is open. The choice is saved per Windows user and does not change service settings. Tables, tabs, controls and configuration forms follow the selected palette. Windows-owned file pickers, message boxes and title bars use the appearance supplied by Windows/Tk.

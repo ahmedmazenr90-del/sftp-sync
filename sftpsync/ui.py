@@ -5,6 +5,7 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, messagebox, filedialog, font as tkfont
 import uuid
+from .appearance import Appearance, MODES
 from .core import Store
 from .security import data_root, protect, unprotect
 from .presentation import server_label, server_choices, job_label, local_time, history_display
@@ -23,6 +24,7 @@ class UI:
             self.store=Store(data_root())
         self.cfg=self.store.config()
         self.root = tk.Tk(); self.root.title('SFTP Sync — Management'); self.root.geometry('1100x720')
+        self.appearance=Appearance(self.root,Path(self._smoke_temp.name)/'appearance.json' if smoke_test else None)
         self.status = tk.StringVar(value='Configure servers, then jobs. Changes apply on the next service scan.')
         ttk.Label(self.root,text='SFTP Sync',font=('Segoe UI',22,'bold')).pack(anchor='w',padx=20,pady=12)
         self.tabs = ttk.Notebook(self.root); self.tabs.pack(fill='both',expand=True,padx=20,pady=10)
@@ -40,9 +42,24 @@ class UI:
         ttk.Button(bar,text='Run self-test',command=self.self_test).pack(side='left',padx=10)
         ttk.Button(bar,text='Refresh',command=self.refresh).pack(side='left')
         ttk.Button(bar,text='Export history CSV',command=self.export).pack(side='left',padx=10)
+        self.theme=tk.StringVar(value=self.appearance.mode)
+        picker=ttk.Combobox(bar,textvariable=self.theme,values=MODES,state='readonly',width=16)
+        picker.pack(side='right',padx=5)
+        ttk.Label(bar,text='Theme').pack(side='right')
+        def change_theme(event=None):
+            try:
+                self.appearance.select(self.theme.get())
+            except OSError as error:
+                self.theme.set(self.appearance.mode)
+                messagebox.showerror('Appearance','Could not save appearance preference: '+str(error))
+        picker.bind('<<ComboboxSelected>>',change_theme)
         ttk.Label(self.root,textvariable=self.status).pack(anchor='w',padx=20,pady=5)
         self.refresh()
         if smoke_test:
+            for mode in ('Dark','Light','Follow Windows'):
+                self.appearance.select(mode)
+                assert self.appearance.mode==mode
+                assert json.loads(self.appearance.path.read_text())['theme']==mode
             self.servers.selection_set('internal-server-id')
             assert self.selected(self.servers)=='internal-server-id'
             assert self.servers.item('internal-server-id')['values'][0]=='Oracle B2B'
@@ -123,7 +140,7 @@ class UI:
         except Exception as e:
             messagebox.showerror('Configuration',str(e)); return False
     def form(self,title,fields,initial,save,extras=None):
-        dialog = tk.Toplevel(self.root); dialog.title(title); dialog.geometry('780x680'); dialog.grab_set()
+        dialog = tk.Toplevel(self.root); dialog.configure(background=ttk.Style(self.root).lookup('TFrame','background')); dialog.title(title); dialog.geometry('780x680'); dialog.grab_set()
         values = {}; controls={}
         for i,(key,label,choices,secret) in enumerate(fields):
             label_widget=ttk.Label(dialog,text=label)
