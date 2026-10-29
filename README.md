@@ -80,3 +80,5 @@ Dark mode uses a GitHub Desktop-inspired charcoal palette, flat table headers, s
 Tables use left-aligned headings and values; columns stretch with the window. The main window has a minimum size of 1100 × 720 so action buttons stay visible (minimizing to the taskbar still works). Dark captions are reapplied when the window is mapped; Windows 11 additionally receives explicit dark caption/border and white title text colors.
 
 Configuration popups apply title-bar colors after their own native window is mapped, including a delayed reapply after Tk finishes creating the Windows frame. The Windows GUI smoke check reads the main and popup dark-caption attributes in both Dark and Light modes where supported.
+
+Self-test success/failure notifications use an app-owned themed popup, including its body, OK button and title bar.

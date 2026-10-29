@@ -78,6 +78,7 @@ class UI:
             self.appearance.select('Dark')
             self.server_dialog('internal-server-id')
             self.job_dialog('internal-job-id')
+            self.notice('Self-test passed','Isolated appearance check. No configured files were changed.',wait=False)
             self._caption_failure=None
             def check_popup_captions():
                 try:
@@ -91,7 +92,7 @@ class UI:
                         getter=ctypes.windll.dwmapi.DwmGetWindowAttribute
                         getter.argtypes=[wintypes.HWND,wintypes.DWORD,ctypes.c_void_p,wintypes.DWORD]
                         windows=[self.root]+[w for w in self.root.winfo_children() if w.winfo_class()=='Toplevel']
-                        assert len(windows)==3
+                        assert len(windows)==4
                         for mode,expected in (('Dark',1),('Light',0)):
                             self.appearance.select(mode)
                             self.appearance.set_title_bars()
@@ -110,16 +111,42 @@ class UI:
             self._smoke_temp.cleanup()
             if self._caption_failure:
                 raise self._caption_failure
+    def notice(self,title,text,wait=True):
+        """App-owned notification so both content and caption follow appearance."""
+        dialog=tk.Toplevel(self.root)
+        dialog.title(title)
+        dialog.transient(self.root)
+        dialog.configure(background=ttk.Style(self.root).lookup('TFrame','background'))
+        dialog.resizable(False,False)
+        self.appearance.track_window(dialog)
+        body=ttk.Frame(dialog,padding=20)
+        body.pack(fill='both',expand=True)
+        ttk.Label(body,text=title,font=('Segoe UI',11,'bold')).pack(anchor='w',pady=(0,10))
+        ttk.Label(body,text=text,wraplength=440,justify='left').pack(anchor='w')
+        button=ttk.Button(body,text='OK',command=dialog.destroy)
+        button.pack(anchor='e',pady=(20,0))
+        dialog.bind('<Return>',lambda event:dialog.destroy())
+        dialog.bind('<Escape>',lambda event:dialog.destroy())
+        dialog.update_idletasks()
+        x=self.root.winfo_rootx()+max(0,(self.root.winfo_width()-dialog.winfo_reqwidth())//2)
+        y=self.root.winfo_rooty()+max(0,(self.root.winfo_height()-dialog.winfo_reqheight())//2)
+        dialog.geometry(f'+{x}+{y}')
+        dialog.grab_set()
+        button.focus_set()
+        if wait:
+            self.root.wait_window(dialog)
+        return dialog
+
     def self_test(self):
         import threading
         def worker():
             try:
                 from .selftest import run
                 run(verbose=False)
-                self.root.after(0,lambda:messagebox.showinfo('Self-test passed','Runtime, encryption, database, verified transfer and backup tests passed. No configured files were changed.'))
+                self.root.after(0,lambda:self.notice('Self-test passed','Runtime, encryption, database, verified transfer and backup tests passed. No configured files were changed.'))
             except Exception as error:
                 detail=type(error).__name__
-                self.root.after(0,lambda:messagebox.showerror('Self-test failed',detail))
+                self.root.after(0,lambda:self.notice('Self-test failed',detail))
         threading.Thread(target=worker,daemon=True).start()
     def page(self,title,columns):
         frame = ttk.Frame(self.tabs); self.tabs.add(frame,text=title)
