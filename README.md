@@ -76,3 +76,5 @@ The management window has a Theme selector: **Follow Windows** (default), **Ligh
 Light mode preserves the original native Windows controls and spacing. Dark mode uses a separate dark palette with compact controls; switching back to Light restores the untouched Windows theme.
 
 Dark mode uses a GitHub Desktop-inspired charcoal palette, flat table headers, subtle control borders, blue selection highlights and a dark Windows title bar where supported. Light mode retains the original Windows appearance.
+
+Tables use left-aligned headings and values; columns stretch with the window. The main window has a minimum size of 1100 × 720 so action buttons stay visible (minimizing to the taskbar still works). Dark captions are reapplied when the window is mapped; Windows 11 additionally receives explicit dark caption/border and white title text colors.

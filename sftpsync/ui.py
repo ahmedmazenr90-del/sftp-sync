@@ -23,7 +23,7 @@ class UI:
         else:
             self.store=Store(data_root())
         self.cfg=self.store.config()
-        self.root = tk.Tk(); self.root.title('SFTP Sync — Management'); self.root.geometry('1100x720')
+        self.root = tk.Tk(); self.root.title('SFTP Sync — Management'); self.root.geometry('1100x720'); self.root.minsize(1100,720)
         self.appearance=Appearance(self.root,Path(self._smoke_temp.name)/'appearance.json' if smoke_test else None)
         self.status = tk.StringVar(value='Configure servers, then jobs. Changes apply on the next service scan.')
         ttk.Label(self.root,text='SFTP Sync',font=('Segoe UI',22,'bold')).pack(anchor='w',padx=20,pady=12)
@@ -70,9 +70,11 @@ class UI:
             assert self.jobs.item('internal-job-id')['values'][0]=='B2B Download'
             for tree in (self.servers,self.jobs,self.history,self.health):
                 for col in tree['columns']:
-                    assert str(tree.column(col,'anchor'))=='center'
-                    assert str(tree.heading(col,'anchor'))=='center'
-                    assert 60 <= tree.column(col,'width') <= 720
+                    assert str(tree.column(col,'anchor'))=='w'
+                    assert str(tree.heading(col,'anchor'))=='w'
+                    assert tree.column(col,'width') >= 60
+                    assert tree.column(col,'stretch')
+            assert self.root.minsize()==(1100,720)
             self.server_dialog('internal-server-id')
             self.job_dialog('internal-job-id')
             self.root.after(500,self.root.destroy)
@@ -95,8 +97,8 @@ class UI:
         tree = ttk.Treeview(frame,columns=columns,show='headings',height=18)
         for col in columns:
             titles={'at':'Time (local)','ok':'Status','host_key_mode':'Verification','mode':'Action'}
-            tree.heading(col,text=titles.get(col,col.title()),anchor='center')
-            tree.column(col,anchor='center',minwidth=60,stretch=False)
+            tree.heading(col,text=titles.get(col,col.title()),anchor='w')
+            tree.column(col,anchor='w',minwidth=60,stretch=True)
         scroll = ttk.Scrollbar(frame,orient='horizontal',command=tree.xview)
         tree.configure(xscrollcommand=scroll.set)
         tree.pack(fill='both',expand=True); scroll.pack(fill='x')

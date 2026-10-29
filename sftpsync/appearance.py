@@ -35,6 +35,7 @@ class Appearance:
         self.native_bg=style.lookup('TFrame','background') or root.cget('background')
         self.native_button_padding=style.lookup('TButton','padding') or (3,3)
         self.native_tab_padding=style.lookup('TNotebook.Tab','padding') or (4,2)
+        root.bind('<Map>',lambda event: root.after_idle(self.set_title_bars) if event.widget is root else None,add='+')
         self.dark=None
         self.apply()
         self.root.after(2000,self.poll)
@@ -122,6 +123,11 @@ class Appearance:
                     hwnd=user32.GetParent(widget.winfo_id()) or widget.winfo_id()
                     if dwm(hwnd,20,ctypes.byref(value),ctypes.sizeof(value))!=0:
                         dwm(hwnd,19,ctypes.byref(value),ctypes.sizeof(value))
+                    # Windows 11 permits explicit caption/text/border colors.
+                    # Earlier Windows versions safely reject these attributes.
+                    for attribute,color in ((35,0x002e2924),(36,0x00ffffff),(34,0x00564d44)):
+                        caption=wintypes.DWORD(color if self.dark else 0xffffffff)
+                        dwm(hwnd,attribute,ctypes.byref(caption),ctypes.sizeof(caption))
                 for child in widget.winfo_children():
                     visit(child)
             visit(self.root)
