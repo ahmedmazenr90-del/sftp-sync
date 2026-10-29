@@ -30,7 +30,7 @@ def test_move_with_backup(tmp_path):
     source,store,j,remote,e=setup(tmp_path,'move',True)
     e.run_job(j,{})
     assert not (source/'a.txt').exists()
-    assert next((tmp_path/'backup').rglob('a.txt')).read_bytes()==b'hello'
+    assert next((tmp_path/'backup').glob('a_*.txt')).read_bytes()==b'hello'
 
 
 def test_conflict_retains_source(tmp_path):
@@ -187,7 +187,7 @@ def test_backup_enabled_after_copy(tmp_path):
     e.run_job(j,{})
     j['backup']=str(tmp_path/'backup')
     e.run_job(j,{})
-    assert next((tmp_path/'backup').rglob('a.txt')).read_bytes()==b'hello'
+    assert next((tmp_path/'backup').glob('a_*.txt')).read_bytes()==b'hello'
 
 
 @pytest.mark.parametrize('direction',['upload','download'])
@@ -252,3 +252,19 @@ def test_disabled_timestamp_preserves_source_filename(tmp_path):
     j['timestamp']=False
     e.run_job(j,{})
     assert [name for name,info in remote.files()]==['a.txt']
+
+
+def test_flat_readable_backup_and_retry(tmp_path):
+    source,store,j,remote,e=setup(tmp_path,backup=True)
+    j['recursive']=True
+    (source/'nested').mkdir()
+    (source/'nested'/'a.txt').write_bytes(b'other')
+    os.utime(source/'nested'/'a.txt',(1,1))
+    e.run_job(j,{})
+    files=list((tmp_path/'backup').iterdir())
+    assert len(files)==2 and all(p.is_file() for p in files)
+    assert {p.read_bytes() for p in files}=={b'hello',b'other'}
+    import re
+    assert all(re.fullmatch(r'a_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}(?:_\d+)?\.txt',p.name) for p in files)
+    e.run_job(j,{})
+    assert set((tmp_path/'backup').iterdir())==set(files)

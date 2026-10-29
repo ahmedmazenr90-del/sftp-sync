@@ -66,3 +66,6 @@ Give each server and transfer job a **name** and optional **description**. Table
 History/health show readable **local Windows time**, for example `28-Oct-2026 10:33:50 PM`; the database retains the precise UTC audit values. Transfer details show source → destination instead of raw JSON/checksum data. Raw audit data remains stored.
 
 **Add date/time to filename (UTC)=False** and a blank prefix preserve source filenames. True intentionally renames new transfers, for example `test_2026-10-28_19-33-46_UTC.txt`. Different file versions arriving in the same second get `_2`, `_3`, etc. without overwriting an existing file. Previously transferred files are not renamed back; pending retries retain their originally journaled target name.
+
+### Readable backups
+Set the job's Backup folder to a local folder such as `C:\SftpSync\Backup`. All new backups are stored directly there, with names such as `text_2026-10-29_05-30-00.txt` (Windows server local time). Same-name collisions receive `_2`, `_3`, etc.; files are verified and never overwritten. Retries reuse the journaled backup name. Multiple jobs can share this folder. Existing backups in the older ID/hash folders are retained as they are.

@@ -30,7 +30,7 @@ def run(verbose=True):
         Engine(store,lambda s,r:remote).run_job(job,{})
         assert not local.exists('sample.txt')
         assert remote.path('sample.txt').read_bytes()==b'SFTP Sync offline self-test\x00\xff'
-        assert next((root/'backup').rglob('sample.txt')).read_bytes()==remote.path('sample.txt').read_bytes()
+        assert next((root/'backup').glob('sample_*.txt')).read_bytes()==remote.path('sample.txt').read_bytes()
         assert any(e['event']=='transferred' for e in store.history())
         results['checks'] += ['SQLite journal','Verified move','Verified backup','Audit history']
     key=paramiko.RSAKey.generate(2048)

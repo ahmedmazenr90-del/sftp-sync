@@ -37,6 +37,7 @@ class Store:
 CREATE TABLE IF NOT EXISTS settings(id INTEGER PRIMARY KEY CHECK(id=1), body TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS history(id INTEGER PRIMARY KEY, at TEXT, job TEXT, event TEXT, detail TEXT);
 CREATE TABLE IF NOT EXISTS transfers(job TEXT, path TEXT, signature TEXT, target TEXT, state TEXT, PRIMARY KEY(job,path,signature));
+CREATE TABLE IF NOT EXISTS backups(job TEXT, path TEXT, signature TEXT, root TEXT, target TEXT, PRIMARY KEY(job,path,signature,root));
 CREATE TABLE IF NOT EXISTS health(job TEXT PRIMARY KEY, at TEXT, ok INTEGER, detail TEXT);
 ''')
             c.execute("INSERT OR IGNORE INTO settings VALUES(1, ?)", (json.dumps({'servers': [], 'jobs': []}),))
@@ -278,7 +279,23 @@ class Engine:
                 if src.info(name) != info or digest(src,name) != checksum:
                     raise IOError('Source changed; not deleting')
                 if backup:
-                    archive = j['id']+'/'+checksum+'/'+name
+                    # Persist the readable name so retries reuse the verified archive.
+                    backup_root=os.path.normcase(os.path.abspath(j['backup']))
+                    with self.store.db() as c:
+                        saved=c.execute('SELECT target FROM backups WHERE job=? AND path=? AND signature=? AND root=?',
+                                        (j['id'],name,sig,backup_root)).fetchone()
+                        if saved:
+                            archive=saved['target']
+                        else:
+                            p=PurePosixPath(name)
+                            stamp=dt.datetime.now().strftime('%Y-%m-%d_%H-%M-%S')
+                            base=p.stem+'_'+stamp
+                            archive=base+p.suffix
+                            number=2
+                            while backup.exists(archive) or c.execute('SELECT 1 FROM backups WHERE root=? AND target=?',(backup_root,archive)).fetchone():
+                                archive=base+f'_{number}'+p.suffix
+                                number+=1
+                            c.execute('INSERT INTO backups VALUES(?,?,?,?,?)',(j['id'],name,sig,backup_root,archive))
                     if backup.exists(archive):
                         if digest(backup,archive) != checksum:
                             raise IOError('Backup conflict')
