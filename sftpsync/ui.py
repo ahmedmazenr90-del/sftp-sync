@@ -3,7 +3,7 @@ import csv
 import json
 from pathlib import Path
 import tkinter as tk
-from tkinter import ttk, messagebox, filedialog
+from tkinter import ttk, messagebox, filedialog, font as tkfont
 import uuid
 from .core import Store
 from .security import data_root, protect, unprotect
@@ -47,6 +47,11 @@ class UI:
             assert self.selected(self.servers)=='internal-server-id'
             assert self.servers.item('internal-server-id')['values'][0]=='Oracle B2B'
             assert self.jobs.item('internal-job-id')['values'][0]=='B2B Download'
+            for tree in (self.servers,self.jobs,self.history,self.health):
+                for col in tree['columns']:
+                    assert str(tree.column(col,'anchor'))=='center'
+                    assert str(tree.heading(col,'anchor'))=='center'
+                    assert 60 <= tree.column(col,'width') <= 720
             self.server_dialog('internal-server-id')
             self.job_dialog('internal-job-id')
             self.root.after(500,self.root.destroy)
@@ -69,11 +74,24 @@ class UI:
         tree = ttk.Treeview(frame,columns=columns,show='headings',height=18)
         for col in columns:
             titles={'at':'Time (local)','ok':'Status','host_key_mode':'Verification','mode':'Action'}
-            tree.heading(col,text=titles.get(col,col.title())); tree.column(col,width=190 if col in ('at','name','job') else 140)
+            tree.heading(col,text=titles.get(col,col.title()),anchor='center')
+            tree.column(col,anchor='center',minwidth=60,stretch=False)
         scroll = ttk.Scrollbar(frame,orient='horizontal',command=tree.xview)
         tree.configure(xscrollcommand=scroll.set)
         tree.pack(fill='both',expand=True); scroll.pack(fill='x')
         return tree
+    def fit_columns(self,tree):
+        """Measure displayed text in pixels; keep long audit details scrollable."""
+        style=ttk.Style(tree)
+        body=tkfont.Font(root=self.root,font=style.lookup('Treeview','font') or 'TkDefaultFont')
+        heading=tkfont.Font(root=self.root,font=style.lookup('Treeview.Heading','font') or 'TkHeadingFont')
+        for col in tree['columns']:
+            width=heading.measure(tree.heading(col,'text'))
+            for item in tree.get_children():
+                value=str(tree.set(item,col))
+                width=max(width,max((body.measure(line) for line in value.splitlines()),default=0))
+            tree.column(col,width=max(60,min(720,width+28)))
+
     def selected(self,tree):
         selection = tree.selection()
         return selection[0] if selection else None
@@ -92,6 +110,7 @@ class UI:
             for row in rows:
                 options={'iid':row['id']} if tree in (self.servers,self.jobs) else {}
                 tree.insert('', 'end',values=[row.get(k,'') for k in tree['columns']],**options)
+            self.fit_columns(tree)
     def remove(self,kind,tree):
         ident = self.selected(tree)
         if not ident or not messagebox.askyesno('Remove','Remove selected configuration? Files will remain.'):
