@@ -82,3 +82,5 @@ Tables use left-aligned headings and values; columns stretch with the window. Th
 Configuration popups apply title-bar colors after their own native window is mapped, including a delayed reapply after Tk finishes creating the Windows frame. The Windows GUI smoke check reads the main and popup dark-caption attributes in both Dark and Light modes where supported.
 
 Self-test success/failure notifications use an app-owned themed popup, including its body, OK button and title bar.
+
+Refresh preserves current table column widths. Transfer job forms use checkboxes for subfolders, filename timestamps and scheduled transfers, with direction/action and scan interval/source age arranged side by side. Forms open at their content size and cannot be shrunk to hide fields or Save.

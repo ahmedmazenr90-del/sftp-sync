@@ -64,6 +64,9 @@ class UI:
                 if mode=='Dark':
                     assert ttk.Style(self.root).theme_use()==self.appearance.dark_theme
                 assert json.loads(self.appearance.path.read_text())['theme']==mode
+            widths=[self.history.column(c,'width') for c in self.history['columns']]
+            self.refresh()
+            assert widths==[self.history.column(c,'width') for c in self.history['columns']]
             self.servers.selection_set('internal-server-id')
             assert self.selected(self.servers)=='internal-server-id'
             assert self.servers.item('internal-server-id')['values'][0]=='Oracle B2B'
@@ -78,6 +81,12 @@ class UI:
             self.appearance.select('Dark')
             self.server_dialog('internal-server-id')
             self.job_dialog('internal-job-id')
+            forms=[w for w in self.root.winfo_children() if w.winfo_class()=='Toplevel']
+            job_form=next(w for w in forms if w.title()=='Transfer job')
+            def descendants(w):
+                return [child for c in w.winfo_children() for child in [c]+descendants(c)]
+            assert len([w for w in descendants(job_form) if w.winfo_class()=='TCheckbutton'])==3
+            assert job_form.minsize()[1]==job_form.winfo_reqheight()
             self.notice('Self-test passed','Isolated appearance check. No configured files were changed.',wait=False)
             self._caption_failure=None
             def check_popup_captions():
@@ -181,7 +190,7 @@ class UI:
         servers={s['id']:s for s in self.cfg['servers']}
         jobs={j['id']:j for j in self.cfg['jobs']}
         server_rows=[{**s,'name':server_label(s),'host_key_mode':s.get('host_key_mode','pinned')} for s in self.cfg['servers']]
-        job_rows=[{**j,'name':job_label(j),'server':server_label(servers[j['server']]) if j['server'] in servers else 'Removed server'} for j in self.cfg['jobs']]
+        job_rows=[{**j,'enabled':'Enabled' if j.get('enabled') else 'Disabled','name':job_label(j),'server':server_label(servers[j['server']]) if j['server'] in servers else 'Removed server'} for j in self.cfg['jobs']]
         history_rows=[history_display(r,jobs) for r in self.store.history()]
         health_rows=[{**r,'job':job_label(jobs[r['job']]) if r['job'] in jobs else 'Removed job','at':local_time(r['at']),'ok':'Healthy' if r['ok'] else 'Attention'} for r in health]
         for tree,rows in [(self.servers,server_rows),(self.jobs,job_rows),(self.history,history_rows),(self.health,health_rows)]:
@@ -189,7 +198,9 @@ class UI:
             for row in rows:
                 options={'iid':row['id']} if tree in (self.servers,self.jobs) else {}
                 tree.insert('', 'end',values=[row.get(k,'') for k in tree['columns']],**options)
-            self.fit_columns(tree)
+            if not getattr(tree,'_columns_fitted',False):
+                self.fit_columns(tree)
+                tree._columns_fitted=True
     def remove(self,kind,tree):
         ident = self.selected(tree)
         if not ident or not messagebox.askyesno('Remove','Remove selected configuration? Files will remain.'):
@@ -202,17 +213,40 @@ class UI:
         except Exception as e:
             messagebox.showerror('Configuration',str(e)); return False
     def form(self,title,fields,initial,save,extras=None):
-        dialog = tk.Toplevel(self.root); dialog.configure(background=ttk.Style(self.root).lookup('TFrame','background')); dialog.title(title); dialog.geometry('780x680'); dialog.grab_set(); self.appearance.track_window(dialog)
-        values = {}; controls={}
+        dialog=tk.Toplevel(self.root)
+        dialog.configure(background=ttk.Style(self.root).lookup('TFrame','background'))
+        dialog.title(title)
+        dialog.transient(self.root)
+        dialog.grab_set()
+        self.appearance.track_window(dialog)
+        values={}; controls={}; groups={}
+        compact=title=='Transfer job'
         for i,(key,label,choices,secret) in enumerate(fields):
-            label_widget=ttk.Label(dialog,text=label)
-            label_widget.grid(row=i,column=0,sticky='w',padx=10,pady=5)
-            var = tk.StringVar(value=str(initial.get(key,''))); values[key] = var
-            if choices:
-                entry = ttk.Combobox(dialog,textvariable=var,values=choices,state='readonly')
+            group=('Timing' if key in ('interval','settle') else 'Transfer' if key in ('direction','mode') else 'Options' if key in ('recursive','timestamp','enabled') else None) if compact else None
+            if group:
+                if group not in groups:
+                    box=ttk.Frame(dialog)
+                    box.grid(row=i,column=0,columnspan=2,sticky='ew',padx=10,pady=4)
+                    groups[group]=box
+                parent=groups[group]
+                column=len(parent.winfo_children())
+                row=0
             else:
-                entry = ttk.Entry(dialog,textvariable=var,show='*' if secret else '')
-            entry.grid(row=i,column=1,sticky='ew',padx=10,pady=5)
+                parent=dialog; column=0; row=i
+            var=tk.StringVar(value=str(initial.get(key,''))); values[key]=var
+            if choices==['False','True']:
+                entry=ttk.Checkbutton(parent,text=label,variable=var,onvalue='True',offvalue='False')
+                entry.grid(row=row,column=column,columnspan=2 if not group else 1,sticky='w',padx=0 if group else 10,pady=3)
+                label_widget=entry
+            else:
+                label_widget=ttk.Label(parent,text=label)
+                label_widget.grid(row=row,column=column,sticky='w',padx=(0,6) if group else 10,pady=3)
+                if choices:
+                    entry=ttk.Combobox(parent,textvariable=var,values=choices,state='readonly',width=14 if group else 45)
+                else:
+                    entry=ttk.Entry(parent,textvariable=var,show='*' if secret else '',width=9 if group else 45)
+                entry.grid(row=row,column=column+1,sticky='ew',padx=(0,12) if group else 10,pady=3)
+                parent.columnconfigure(column+1,weight=1)
             controls[key]=(label_widget,entry)
         dialog.columnconfigure(1,weight=1)
         def submit():
@@ -224,6 +258,11 @@ class UI:
         if extras:
             extras(dialog,values,len(fields),controls)
         ttk.Button(dialog,text='Save',command=submit).grid(row=len(fields)+(1 if extras else 0),column=1,pady=12)
+        dialog.update_idletasks()
+        width=max(620,dialog.winfo_reqwidth())
+        height=dialog.winfo_reqheight()
+        dialog.geometry(f'{width}x{height}')
+        dialog.minsize(width,height)
     def server_dialog(self,ident=None):
         original = next((s for s in self.cfg['servers'] if s['id']==ident),{})
         initial = dict(original); initial.update(password='',passphrase=''); initial.setdefault('port',22)
@@ -321,7 +360,7 @@ class UI:
             ('backup','Local backup path (optional)',None,False),('pattern','File pattern (*, *.txt, text.txt)',None,False),
             ('recursive','Include subfolders',['False','True'],False),
             ('prefix','Destination filename prefix',None,False),('timestamp','Add date/time to filename (UTC)',['False','True'],False),
-            ('interval','Scan interval seconds (10–86400)',None,False),('settle','Minimum source age seconds',None,False),
+            ('interval','Scan interval (seconds)',None,False),('settle','Minimum source age (seconds)',None,False),
             ('enabled','Enable scheduled transfers',['False','True'],False)]
         def save(v):
             if v['server'] not in choices:

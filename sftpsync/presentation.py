@@ -38,6 +38,8 @@ def history_display(row,jobs,timezone=None):
         if isinstance(data,dict) and 'source' in data and 'target' in data:
             action={'move':'Moved','copy':'Copied','mirror':'Copied'}.get(data.get('mode'),'Transferred')
             detail=f"{action}: {data['source']} → {data['target']}"
+        elif isinstance(data,dict) and 'backup' in data:
+            detail=f"Backed up: {data.get('source','File')} → {data['backup']}"
         elif isinstance(data,dict) and 'trash' in data:
             detail=f"{data.get('path','File')} → {data['trash']}"
     except (ValueError,TypeError):
