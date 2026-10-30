@@ -236,7 +236,7 @@ class UI:
             var=tk.StringVar(value=str(initial.get(key,''))); values[key]=var
             if choices==['False','True']:
                 entry=ttk.Checkbutton(parent,text=label,variable=var,onvalue='True',offvalue='False')
-                entry.grid(row=row,column=column,columnspan=2 if not group else 1,sticky='w',padx=0 if group else 10,pady=3)
+                entry.grid(row=row,column=column,columnspan=2 if not group else 1,sticky='w',padx=(0,24) if group else 10,pady=6)
                 label_widget=entry
             else:
                 label_widget=ttk.Label(parent,text=label)
@@ -257,7 +257,7 @@ class UI:
                 messagebox.showerror(title,str(e),parent=dialog)
         if extras:
             extras(dialog,values,len(fields),controls)
-        ttk.Button(dialog,text='Save',command=submit).grid(row=len(fields)+(1 if extras else 0),column=1,pady=12)
+        ttk.Button(dialog,text='Save',command=submit).grid(row=len(fields)+(1 if extras else 0),column=0,columnspan=2,pady=12)
         dialog.update_idletasks()
         width=max(620,dialog.winfo_reqwidth())
         height=dialog.winfo_reqheight()
