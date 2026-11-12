@@ -147,15 +147,24 @@ def validate(cfg):
                     overlap=False
                 if overlap:
                     raise ValueError('Backup and local destination must not overlap')
-        # Overlapping source roots are rejected; a local destination may be another job's source.
-        for prior in paths:
+        # Permit one explicit handoff: a download destination can be read by
+        # a local COPY job. Other shared roots remain forbidden, especially
+        # concurrent moves and nested path overlaps.
+        for prior_root,prior in paths:
             try:
-                overlap = os.path.commonpath([prior,local]) in (prior,local)
+                overlap = os.path.commonpath([prior_root,local]) in (prior_root,local)
             except ValueError:
                 overlap = False
-            if overlap:
+            handoff = (
+                prior_root == local
+                and (
+                    (prior['direction']=='download' and j['direction']=='local' and j['mode']=='copy')
+                    or (j['direction']=='download' and prior['direction']=='local' and prior['mode']=='copy')
+                )
+            )
+            if overlap and not handoff:
                 raise ValueError('Jobs must use non-overlapping local roots')
-        paths.append(local)
+        paths.append((local,j))
 
 
 class Local:
