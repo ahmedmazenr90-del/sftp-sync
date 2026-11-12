@@ -392,3 +392,28 @@ def test_download_move_then_local_move_then_backup_upload(tmp_path):
     engine.run_job(backup,server)
     assert not (order/'order.txt').exists()
     assert archive.path('order.txt').read_bytes()==b'order'
+
+
+def test_clear_history_preserves_transfer_tracking_and_backups(tmp_path):
+    source,store,job,remote,engine=setup(tmp_path,'copy',True)
+    engine.run_job(job,{})
+    assert store.history()
+    with store.db() as c:
+        transfers_before=c.execute('SELECT COUNT(*) FROM transfers').fetchone()[0]
+        backups_before=c.execute('SELECT COUNT(*) FROM backups').fetchone()[0]
+        health_before=c.execute('SELECT COUNT(*) FROM health').fetchone()[0]
+    assert transfers_before > 0 and backups_before > 0
+    archive_logs=list((tmp_path/'backup').rglob('history.log'))
+    assert archive_logs
+    log_contents=[p.read_bytes() for p in archive_logs]
+    count=store.clear_history()
+    assert count > 0
+    assert store.history()==[]
+    assert store.clear_history()==0
+    with store.db() as c:
+        assert c.execute('SELECT COUNT(*) FROM transfers').fetchone()[0]==transfers_before
+        assert c.execute('SELECT COUNT(*) FROM backups').fetchone()[0]==backups_before
+        assert c.execute('SELECT COUNT(*) FROM health').fetchone()[0]==health_before
+    assert [p.read_bytes() for p in archive_logs]==log_contents
+    engine.run_job(job,{})
+    assert not [e for e in store.history() if e['event']=='transferred']
