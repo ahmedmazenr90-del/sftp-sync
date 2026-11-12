@@ -303,10 +303,25 @@ class Engine:
                 sig = f'{info[0]}:{info[1]}:{checksum}'
                 with self.store.db() as c:
                     row = c.execute('SELECT * FROM transfers WHERE job=? AND path=? AND signature=?',(j['id'],name,sig)).fetchone()
-                    if row and row['state']=='done' and j['mode']!='move' and not backup and dst.exists(row['target']):
+                    if row and row['state']=='done' and j['mode']!='move' and dst.exists(row['target']):
                         if digest(dst,row['target']) != checksum:
                             raise FileExistsError('Destination changed after previous transfer')
-                        continue
+                        if backup:
+                            # The completed transfer can be skipped only when
+                            # its original archive still exists with matching
+                            # content. An archive added later or removed since
+                            # the last run must be created again.
+                            backup_root=os.path.normcase(os.path.abspath(j['backup']))
+                            saved=c.execute(
+                                'SELECT target FROM backups WHERE job=? AND path=? AND signature=? AND root=?',
+                                (j['id'],name,sig,backup_root)).fetchone()
+                            if saved:
+                                if backup.exists(saved['target']):
+                                    if digest(backup,saved['target']) != checksum:
+                                        raise IOError('Backup conflict')
+                                    continue
+                        else:
+                            continue
                     if row:
                         target = row['target']
                     else:
