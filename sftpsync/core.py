@@ -147,9 +147,11 @@ def validate(cfg):
                     overlap=False
                 if overlap:
                     raise ValueError('Backup and local destination must not overlap')
-        # Permit one explicit handoff: a download destination can be read by
-        # a local COPY job. Other shared roots remain forbidden, especially
-        # concurrent moves and nested path overlaps.
+        # Permit a single handoff between an SFTP download destination and
+        # a local copy/move source. The engine scans jobs sequentially and
+        # copy_verified commits only complete files, so the local move will
+        # not consume a partial download. All other shared roots and nested
+        # overlaps remain forbidden.
         for prior_root,prior in paths:
             try:
                 overlap = os.path.commonpath([prior_root,local]) in (prior_root,local)
@@ -158,8 +160,8 @@ def validate(cfg):
             handoff = (
                 prior_root == local
                 and (
-                    (prior['direction']=='download' and j['direction']=='local' and j['mode']=='copy')
-                    or (j['direction']=='download' and prior['direction']=='local' and prior['mode']=='copy')
+                    (prior['direction']=='download' and j['direction']=='local' and j['mode'] in ('copy','move'))
+                    or (j['direction']=='download' and prior['direction']=='local' and prior['mode'] in ('copy','move'))
                 )
             )
             if overlap and not handoff:
