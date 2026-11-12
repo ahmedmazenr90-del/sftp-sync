@@ -14,6 +14,7 @@ def package(root=ROOT):
     shutil.copytree(source,target)
     (target/'support').mkdir()
     shutil.copy2(root/'installer/Service.ps1',target/'support/Service.ps1')
+    shutil.copy2(root/'installer/Service.cmd',target/'support/Service.cmd')
     shutil.copytree(root/'docs',target/'docs')
     licenses=target/'third-party-licenses'; licenses.mkdir()
     for wheel in (root/'runtime/wheels').glob('*.whl'):
