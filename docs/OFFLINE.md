@@ -10,6 +10,10 @@ The normal user flow is **Setup.exe → wizard → SFTP Sync desktop shortcut**.
 
 Every binary is included in the repository and covered by `runtime\manifest.json`. No tool or dependency download occurs during the build. Inno Setup follows the same installer technology used by Advanced MC.
 
+## Legacy Windows compatibility gate
+
+Installer minimum OS: Windows Server 2012 R2 (NT 6.3). The build invokes `tools/check_legacy_windows.py` to reject compiled EXE, DLL, or PYD files whose PE headers declare an OS/subsystem minimum above 6.3. The check cannot detect missing Windows APIs or unsupported native library behavior. CI on Windows Server 2022 does not prove legacy runtime compatibility; acceptance-test on a disposable Server 2012 R2 VM before installation on a production server.
+
 ## Build stages
 
 1. Verify/reassemble assets and initialize local Python.
