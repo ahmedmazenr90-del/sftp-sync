@@ -1,6 +1,6 @@
 # SFTP Sync — install with Setup.exe
 
-The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.9** produces one installer:
+The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.10** produces one installer:
 
 ```text
 release\Setup.exe
@@ -61,7 +61,7 @@ Automatic mode encrypts traffic but does not authenticate the server's identity;
 
 ## Local-to-local jobs (no external scheduler)
 
-Version 0.3.8 adds a third direction, **local**. In Transfer jobs choose **Local folders (no SFTP server)**, direction **local**, Local source path `E:\\SFTP_TZW\\B2B\\Order_Temp` and destination path `E:\\SFTP_TZW\\B2B\\Order` (entered in **Remote path / local destination**). Set action **copy**, pattern `*`, scan interval **300 seconds**, minimum source age **30 seconds**, and enable only after validating both directories. Source and destination must not overlap. A local destination may be used as the source of a separate upload job; independent jobs do not enforce backup-before-Oracle-delete sequencing. No PowerShell, Task Scheduler or WinSCP is needed for this local copy.
+Version 0.3.8 adds a third direction, **local**. In Transfer jobs choose **Local folders (no SFTP server)**, direction **local**, Local source path `E:\\SFTP_TZW\\B2B\\Order_Temp` and destination path `E:\\SFTP_TZW\\B2B\\Order` (entered in **Remote path / local destination**). Set action **copy**, pattern `*`, scan interval **300 seconds**, minimum source age **30 seconds**, and enable only after validating both directories. Source and destination must not overlap. A local destination may be used as the source of a separate upload job; independent jobs do not enforce backup-before-Oracle-delete sequencing. Use **move** to consume files from Order_Temp after a verified local transfer, or **copy** to retain them. This exact-root handoff is allowed only between one SFTP download job and one local job. For a download configured as **copy**, moving the local staging file may cause it to be downloaded again on a later scan; use an appropriate source lifecycle. The three jobs do not enforce remote backup before deleting the Oracle Order source. No PowerShell, Task Scheduler or WinSCP is needed for the local handoff.
 
 ## Selecting exactly which files to transfer
 
