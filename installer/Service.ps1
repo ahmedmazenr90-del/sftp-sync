@@ -77,7 +77,7 @@ try {
         Native -File $serviceExe -Arguments @('--self-test')
         Start-Service SftpSync
         (Get-Service SftpSync).WaitForStatus('Running',[TimeSpan]::FromSeconds(45))
-        @{installed=(Get-Date).ToUniversalTime().ToString('o');version='0.3.7';path=$InstallDir} | ConvertTo-Json | Set-Content "$data\installed.json" -Encoding UTF8
+        @{installed=(Get-Date).ToUniversalTime().ToString('o');version='0.3.8';path=$InstallDir} | ConvertTo-Json | Set-Content "$data\installed.json" -Encoding UTF8
         # Remove the shortcut created by the pre-0.3 batch installer.
         Remove-Item "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\SFTP Sync Management.lnk" -ErrorAction SilentlyContinue
     } catch {
