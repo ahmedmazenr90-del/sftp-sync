@@ -107,9 +107,9 @@ def validate(cfg):
         raise ValueError('Duplicate job ID')
     paths = []
     for j in jobs:
-        if j['server'] not in ids or j['direction'] not in ('upload','download') or j['mode'] not in ('copy','move','mirror'):
+        if j['direction'] not in ('upload','download','local') or j['mode'] not in ('copy','move','mirror') or (j['direction'] != 'local' and j.get('server') not in ids):
             raise ValueError('Invalid server, direction or mode')
-        if not os.path.isabs(j['local']) or not j['remote'].startswith('/') or '..' in PurePosixPath(j['remote']).parts:
+        if not os.path.isabs(j['local']) or (j['direction']=='local' and not os.path.isabs(j['remote'])) or (j['direction']!='local' and (not j['remote'].startswith('/') or '..' in PurePosixPath(j['remote']).parts)):
             raise ValueError('Absolute local and remote roots required')
         if not 10 <= int(j.get('interval',60)) <= 86400 or int(j.get('settle',30)) < 1:
             raise ValueError('Interval must be 10–86400 seconds; settle must be positive')
@@ -132,7 +132,13 @@ def validate(cfg):
                 overlap = False
             if overlap:
                 raise ValueError('Backup and local root must not overlap')
-        # Overlapping local trees are rejected, including opposite-direction loops.
+        if j['direction']=='local':
+            destination=os.path.normcase(os.path.abspath(j['remote']))
+            if os.path.commonpath([local,destination]) in (local,destination):
+                raise ValueError('Local source and destination must not overlap')
+            if j.get('backup') and os.path.commonpath([backup,destination]) in (backup,destination):
+                raise ValueError('Backup and local destination must not overlap')
+        # Overlapping source roots are rejected; a local destination may be another job's source.
         for prior in paths:
             try:
                 overlap = os.path.commonpath([prior,local]) in (prior,local)
@@ -236,9 +242,12 @@ class Engine:
     def run_job(self,j,s):
         remote = None
         try:
-            remote = self.connect(s,j['remote'])
             local = Local(j['local'])
-            src,dst = (local,remote) if j['direction']=='upload' else (remote,local)
+            if j['direction']=='local':
+                src,dst = local,Local(j['remote'])
+            else:
+                remote = self.connect(s,j['remote'])
+                src,dst = (local,remote) if j['direction']=='upload' else (remote,local)
             backup = Local(j['backup']) if j.get('backup') else None
             # Reconcile crash after source deletion but before final journal update.
             with self.store.db() as c:
@@ -345,7 +354,7 @@ class Engine:
                     self.store.event(j['id'],'quarantine_planned',json.dumps({'path':name,'trash':trash,'sha256':checksum}))
                     dst.rename(name,trash)
                     self.store.event(j['id'],'quarantined',json.dumps({'path':name,'trash':trash}))
-            review = s.get('review_date','')
+            review = (s or {}).get('review_date','')
             due = bool(review and review <= dt.datetime.now(dt.timezone.utc).date().isoformat())
             self.store.health(j['id'],not due,'Credential review overdue' if due else 'Connection and job scan completed')
         except Exception as e:
@@ -377,7 +386,7 @@ class Engine:
                     if not j.get('enabled',False) or now-self.last.get(j['id'],-1e20) < j.get('interval',60):
                         continue
                     try:
-                        self.run_job(j,servers[j['server']])
+                        self.run_job(j,servers.get(j.get('server')) if j['direction']=='local' else servers[j['server']])
                     except Exception:
                         pass
                     self.last[j['id']] = time.monotonic()
