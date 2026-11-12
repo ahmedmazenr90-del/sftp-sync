@@ -190,7 +190,7 @@ class UI:
         servers={s['id']:s for s in self.cfg['servers']}
         jobs={j['id']:j for j in self.cfg['jobs']}
         server_rows=[{**s,'name':server_label(s),'host_key_mode':s.get('host_key_mode','pinned')} for s in self.cfg['servers']]
-        job_rows=[{**j,'enabled':'Enabled' if j.get('enabled') else 'Disabled','name':job_label(j),'server':server_label(servers[j['server']]) if j['server'] in servers else 'Removed server'} for j in self.cfg['jobs']]
+        job_rows=[{**j,'enabled':'Enabled' if j.get('enabled') else 'Disabled','name':job_label(j),'server':('Local folders' if j.get('direction')=='local' else server_label(servers[j['server']]) if j.get('server') in servers else 'Removed server')} for j in self.cfg['jobs']]
         history_rows=[history_display(r,jobs) for r in self.store.history()]
         health_rows=[{**r,'job':job_label(jobs[r['job']]) if r['job'] in jobs else 'Removed job','at':local_time(r['at']),'ok':'Healthy' if r['ok'] else 'Attention'} for r in health]
         for tree,rows in [(self.servers,server_rows),(self.jobs,job_rows),(self.history,history_rows),(self.health,health_rows)]:
@@ -352,11 +352,12 @@ class UI:
         original = next((j for j in self.cfg['jobs'] if j['id']==ident),{})
         initial = {'direction':'download','mode':'copy','interval':60,'settle':30,'pattern':'*','enabled':'False','timestamp':'False','recursive':'False',**original}
         choices=server_choices(self.cfg['servers'])
+        choices={'Local folders (no SFTP server)': '', **choices}
         initial['server']=next((label for label,value in choices.items() if value==original.get('server')),'')
         fields = [('name','Job name',None,False),('description','Description (optional)',None,False),
             ('server','Server',list(choices),False),
-            ('direction','Direction',['upload','download'],False),('mode','Action',['copy','move','mirror'],False),
-            ('local','Local absolute path / UNC path',None,False),('remote','Remote absolute path',None,False),
+            ('direction','Direction',['upload','download','local'],False),('mode','Action',['copy','move','mirror'],False),
+            ('local','Local source (or download target)',None,False),('remote','Remote path / local destination',None,False),
             ('backup','Local backup path (optional)',None,False),('pattern','File pattern (*, *.txt, text.txt)',None,False),
             ('recursive','Include subfolders',['False','True'],False),
             ('prefix','Destination filename prefix',None,False),('timestamp','Add date/time to filename (UTC)',['False','True'],False),
@@ -364,7 +365,11 @@ class UI:
             ('enabled','Enable scheduled transfers',['False','True'],False)]
         def save(v):
             if v['server'] not in choices:
-                raise ValueError('Select a server')
+                raise ValueError('Select a server or Local folders')
+            if v['direction']=='local':
+                v['server']='Local folders (no SFTP server)'
+            elif not choices[v['server']]:
+                raise ValueError('Choose an SFTP server for uploads and downloads')
             v['server']=choices[v['server']]
             v['id'] = original.get('id',uuid.uuid4().hex[:12])
             for k in ('interval','settle'):
