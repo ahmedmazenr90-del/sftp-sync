@@ -18,7 +18,7 @@ def pe_minimums(path: Path):
         f.seek(0x3C)
         (pe_offset,) = struct.unpack("<I", f.read(4))
         f.seek(pe_offset)
-        if f.read(4) != b"PE\\0\\0":
+        if f.read(4) != b"PE\x00\x00":
             raise ValueError(f"{path}: invalid PE executable signature")
         coff = f.read(20)
         if len(coff) != 20:
