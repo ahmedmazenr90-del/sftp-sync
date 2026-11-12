@@ -134,10 +134,19 @@ def validate(cfg):
                 raise ValueError('Backup and local root must not overlap')
         if j['direction']=='local':
             destination=os.path.normcase(os.path.abspath(j['remote']))
-            if os.path.commonpath([local,destination]) in (local,destination):
+            try:
+                overlap=os.path.commonpath([local,destination]) in (local,destination)
+            except ValueError:  # Different Windows drive letters cannot overlap.
+                overlap=False
+            if overlap:
                 raise ValueError('Local source and destination must not overlap')
-            if j.get('backup') and os.path.commonpath([backup,destination]) in (backup,destination):
-                raise ValueError('Backup and local destination must not overlap')
+            if j.get('backup'):
+                try:
+                    overlap=os.path.commonpath([backup,destination]) in (backup,destination)
+                except ValueError:
+                    overlap=False
+                if overlap:
+                    raise ValueError('Backup and local destination must not overlap')
         # Overlapping source roots are rejected; a local destination may be another job's source.
         for prior in paths:
             try:
