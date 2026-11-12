@@ -44,6 +44,8 @@ try {
     Invoke-Native -File $python -Arguments @('-m','PyInstaller','--noconfirm','--clean','installer\SftpSync.spec')
     Write-Host '[5/7] Verify the compiled application runtime'
     Invoke-Native -File (Join-Path $RepoRoot 'dist\SftpSync\SftpSync.Service.exe') -Arguments @('--self-test')
+    Write-Host '[COMPAT] Check native PE minimum versions for Server 2012 R2'
+    Invoke-Native -File $python -Arguments @('tools\check_legacy_windows.py','dist\SftpSync')
     Write-Host '[6/7] Stage the application, service and required runtime'
     Invoke-Native -File $python -Arguments @('tools\package_release.py')
     Write-Host '[7/7] Build the offline installation wizard'
