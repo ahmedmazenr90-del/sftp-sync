@@ -1,12 +1,14 @@
 # SFTP Sync — install with Setup.exe
 
-The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.6** produces one installer:
+The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.7** produces one installer:
 
 ```text
 release\Setup.exe
 ```
 
 ## Windows Server 2012 R2 compatibility
+
+Version 0.3.7 uses a native CMD/SC/ICACLS service installation hook on Windows versions before 10.0, for servers that cannot execute PowerShell. Modern Windows retains the original PowerShell service hook. A first install still requires administrator elevation and permission to create Windows services. The native hook preserves the existing account on repair but cannot override software restriction policies. Test it on a disposable legacy server and inspect service status after installation. 
 
 The installer now allows Windows NT 6.3 (Windows Server 2012 R2). The build checks compiled PE headers for minimum OS/subsystem versions exceeding 6.3. This does **not** establish end-to-end compatibility of Python, its native dependencies, Windows APIs, the UI, or the service. CI runs on Server 2022, so test installation, service startup, SSH authentication, transfers, repair and uninstall on a disposable Server 2012 R2 machine before production. This legacy operating system is outside standard Microsoft support.
 
