@@ -42,6 +42,7 @@ class UI:
         ttk.Button(bar,text='Run self-test',command=self.self_test).pack(side='left',padx=10)
         ttk.Button(bar,text='Refresh',command=self.refresh).pack(side='left')
         ttk.Button(bar,text='Export history CSV',command=self.export).pack(side='left',padx=10)
+        ttk.Button(bar,text='Clear history',command=self.clear_history).pack(side='left',padx=5)
         self.theme=tk.StringVar(value=self.appearance.mode)
         picker=ttk.Combobox(bar,textvariable=self.theme,values=MODES,state='readonly',width=16)
         picker.pack(side='right',padx=5)
@@ -400,6 +401,22 @@ class UI:
                 client.close()
             self.root.after(0,lambda:self.status.set(result))
         threading.Thread(target=work,daemon=True).start()
+    def clear_history(self):
+        if not messagebox.askyesno(
+                'Clear history',
+                'Delete all entries from the History tab?\n\n'
+                'This cannot be undone. Transfer tracking, backup records, '
+                'daily audit log files, servers and jobs will be preserved.\n\n'
+                'Export history CSV first if you need an archive.',
+                parent=self.root,default='no'):
+            return
+        try:
+            count=self.store.clear_history()
+            self.refresh()
+            self.status.set(f'Cleared {count} history entries. Transfer tracking and backups were preserved.')
+        except Exception as error:
+            messagebox.showerror('Clear history',str(error),parent=self.root)
+
     def export(self):
         filename = filedialog.asksaveasfilename(defaultextension='.csv')
         if filename:
