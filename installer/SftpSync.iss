@@ -1,4 +1,4 @@
-#define AppVersion "0.3.5"
+#define AppVersion "0.3.6"
 #define RepoRoot SourcePath + ".."
 #define Payload RepoRoot + "\build\installer-payload"
 [Setup]
@@ -58,9 +58,14 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
   Result := '';
+  { Fresh installs have no worker to stop. Do not invoke the PowerShell
+    pre-install hook: older Windows versions may reject the hook itself,
+    which previously produced a misleading "Cannot stop" error. }
+  if not RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\SftpSync') then
+    Exit;
   ExtractTemporaryFile('Service.ps1');
   if not RunServiceHook('Prepare') then
-    Result := 'Cannot stop the existing SFTP Sync service. Close the app and try again.';
+    Result := 'Cannot prepare the existing SFTP Sync service. Check %TEMP%\SftpSync-install-error.log and rerun setup.';
 end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
