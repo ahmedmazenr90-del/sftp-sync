@@ -284,3 +284,60 @@ def test_daily_log_contains_job_history(tmp_path):
     assert [r['event'] for r in rows]==['backup_verified','transferred']
     assert all(r['job']=='B2B Download' and r['action']=='move' for r in rows)
     assert 'a.txt' in rows[-1]['detail']
+
+
+def test_local_to_local_copy_without_sftp_connection(tmp_path):
+    source=tmp_path/'Order_Temp'; source.mkdir()
+    (source/'order.txt').write_bytes(b'order contents')
+    os.utime(source/'order.txt',(1,1))
+    target=tmp_path/'Order'
+    store=Store(tmp_path/'state')
+    job={'id':'local1','server':'','local':str(source),'remote':str(target),
+         'direction':'local','mode':'copy','settle':1,'interval':300,'pattern':'*'}
+    validate({'servers':[],'jobs':[job]})
+    def no_network(*args):
+        raise AssertionError('Local transfer must not connect to SFTP')
+    engine=Engine(store,no_network)
+    engine.run_job(job,None)
+    engine.run_job(job,None)
+    assert (source/'order.txt').read_bytes()==b'order contents'
+    assert (target/'order.txt').read_bytes()==b'order contents'
+    assert len([e for e in store.history() if e['event']=='transferred'])==1
+
+
+def test_local_to_local_move_removes_source_after_verification(tmp_path):
+    source=tmp_path/'source'; source.mkdir()
+    (source/'order.txt').write_bytes(b'backup')
+    os.utime(source/'order.txt',(1,1))
+    store=Store(tmp_path/'state')
+    job={'id':'localmove','server':'','local':str(source),'remote':str(tmp_path/'target'),
+         'direction':'local','mode':'move','settle':1,'interval':60}
+    Engine(store,lambda *args: (_ for _ in ()).throw(AssertionError('network call'))).run_job(job,None)
+    assert not (source/'order.txt').exists()
+    assert (tmp_path/'target/order.txt').read_bytes()==b'backup'
+
+
+def test_local_to_local_rejects_self_overlap_and_preserves_conflict(tmp_path):
+    src=tmp_path/'src'; src.mkdir()
+    (src/'order.txt').write_bytes(b'original');os.utime(src/'order.txt',(1,1))
+    job={'id':'local','server':'','local':str(src),'remote':str(src/'child'),
+         'direction':'local','mode':'copy','interval':60,'settle':1}
+    with pytest.raises(ValueError,match='must not overlap'):
+        validate({'servers':[],'jobs':[job]})
+    target=tmp_path/'target';target.mkdir()
+    (target/'order.txt').write_bytes(b'old')
+    job.update(remote=str(target))
+    with pytest.raises(FileExistsError):
+        Engine(Store(tmp_path/'state'),lambda *args: None).run_job(job,None)
+    assert (src/'order.txt').read_bytes()==b'original'
+    assert (target/'order.txt').read_bytes()==b'old'
+
+
+def test_local_destination_can_feed_separate_sftp_upload_job(tmp_path):
+    src=tmp_path/'Order_Temp'; intermediate=tmp_path/'Order'
+    j1={'id':'stage','server':'','local':str(src),'remote':str(intermediate),
+        'direction':'local','mode':'copy','interval':300,'settle':30}
+    j2={'id':'backup','server':'s','local':str(intermediate),'remote':'/Backup/Order',
+        'direction':'upload','mode':'copy','interval':300,'settle':30}
+    server={'id':'s','host':'example.invalid','username':'user','key_path':'key','fingerprint':'SHA256:trusted'}
+    validate({'servers':[server],'jobs':[j1,j2]})
