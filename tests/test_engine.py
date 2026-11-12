@@ -341,3 +341,20 @@ def test_local_destination_can_feed_separate_sftp_upload_job(tmp_path):
         'direction':'upload','mode':'copy','interval':300,'settle':30}
     server={'id':'s','host':'example.invalid','username':'user','key_path':'key','fingerprint':'SHA256:trusted'}
     validate({'servers':[server],'jobs':[j1,j2]})
+
+
+def test_download_staging_shared_with_local_copy_but_not_local_move(tmp_path):
+    staging=tmp_path/'Order_Temp'
+    order=tmp_path/'Order'
+    download={'id':'download','server':'s','direction':'download','local':str(staging),
+              'remote':'/Order','mode':'copy','interval':300,'settle':30}
+    local={'id':'stage','server':'','direction':'local','local':str(staging),
+           'remote':str(order),'mode':'copy','interval':300,'settle':30}
+    server={'id':'s','host':'example.invalid','username':'user',
+            'key_path':'key','fingerprint':'SHA256:trusted'}
+    validate({'servers':[server],'jobs':[download,local]})
+    validate({'servers':[server],'jobs':[local,download]})
+    with pytest.raises(ValueError,match='non-overlapping'):
+        validate({'servers':[server],'jobs':[download,{**local,'mode':'move'}]})
+    with pytest.raises(ValueError,match='non-overlapping'):
+        validate({'servers':[server],'jobs':[download,{**local,'local':str(staging/'nested')}]})
