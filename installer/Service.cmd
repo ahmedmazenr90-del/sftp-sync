@@ -57,7 +57,7 @@ sc.exe start SftpSync >nul
 if errorlevel 1 goto Fail
 call :WaitRunning
 if errorlevel 1 goto Fail
-> "%DATA%\installed.json" echo {"version":"0.3.9","installer":"native-legacy"}
+> "%DATA%\installed.json" echo {"version":"0.3.10","installer":"native-legacy"}
 exit /b 0
 
 :Verify
