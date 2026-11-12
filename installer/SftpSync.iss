@@ -1,4 +1,4 @@
-#define AppVersion "0.3.4"
+#define AppVersion "0.3.5"
 #define RepoRoot SourcePath + ".."
 #define Payload RepoRoot + "\build\installer-payload"
 [Setup]
@@ -13,7 +13,8 @@ DisableProgramGroupPage=yes
 PrivilegesRequired=admin
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-MinVersion=10.0.17763
+; Windows Server 2012 R2 (NT 6.3) minimum; native runtime testing remains required.
+MinVersion=6.3
 WizardStyle=modern
 OutputDir={#RepoRoot}\release
 OutputBaseFilename=Setup
