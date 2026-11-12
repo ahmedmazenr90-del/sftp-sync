@@ -1,6 +1,6 @@
 # SFTP Sync — install with Setup.exe
 
-The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.7** produces one installer:
+The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.8** produces one installer:
 
 ```text
 release\Setup.exe
@@ -58,6 +58,10 @@ The previous folder-based release passed Windows Server 2022 CI, including real 
 New server profiles default to **Server verification: automatic**. Enter hostname, port, username and password, then Save and Test selected. Leave private key and key passphrase blank for password login. No fingerprint is required, displayed or confirmed in Automatic mode. New and changed host keys are accepted on every connection, including scheduled transfers.
 
 Automatic mode encrypts traffic but does not authenticate the server's identity; an impersonating server could receive your login/files. Choose **pinned** if you need server identity protection: Get fingerprint, verify it through a trusted source and save it. Existing profiles retain their pinned behavior until explicitly changed to Automatic. Automatic mode does not bypass passwords, network/firewall restrictions or account expiry.
+
+## Local-to-local jobs (no external scheduler)
+
+Version 0.3.8 adds a third direction, **local**. In Transfer jobs choose **Local folders (no SFTP server)**, direction **local**, Local source path `E:\\SFTP_TZW\\B2B\\Order_Temp` and destination path `E:\\SFTP_TZW\\B2B\\Order` (entered in **Remote path / local destination**). Set action **copy**, pattern `*`, scan interval **300 seconds**, minimum source age **30 seconds**, and enable only after validating both directories. Source and destination must not overlap. A local destination may be used as the source of a separate upload job; independent jobs do not enforce backup-before-Oracle-delete sequencing. No PowerShell, Task Scheduler or WinSCP is needed for this local copy.
 
 ## Selecting exactly which files to transfer
 
