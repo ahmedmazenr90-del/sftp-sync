@@ -83,6 +83,12 @@ CREATE TABLE IF NOT EXISTS health(job TEXT PRIMARY KEY, at TEXT, ok INTEGER, det
     def history(self):
         with self.db() as c:
             return [dict(r) for r in c.execute('SELECT * FROM history ORDER BY id DESC LIMIT 1000')]
+    def clear_history(self):
+        """Delete displayed database events only, never transfer journals or backup audit files."""
+        with self.db() as c:
+            count=c.execute('SELECT COUNT(*) FROM history').fetchone()[0]
+            c.execute('DELETE FROM history')
+            return count
 
 
 def validate(cfg):
