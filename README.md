@@ -1,6 +1,6 @@
 # SFTP Sync — install with Setup.exe
 
-The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.10** produces one installer:
+The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.11** produces one installer:
 
 ```text
 release\Setup.exe
@@ -94,3 +94,8 @@ Configuration popups apply title-bar colors after their own native window is map
 Self-test success/failure notifications use an app-owned themed popup, including its body, OK button and title bar.
 
 Refresh preserves current table column widths. Transfer job forms use checkboxes for subfolders, filename timestamps and scheduled transfers, with direction/action and scan interval/source age arranged side by side. Forms open at their content size and cannot be shrunk to hide fields or Save.
+
+
+## Clearing History
+
+Use **Clear history** beside **Export history CSV** in the management window. A confirmation dialog defaults to No; export first when a retained copy is required. This clears the visible SQLite history events but intentionally does **not** clear transfer idempotency journals, backup tracking, health status, configuration, or dated per-job audit log files. New events continue to appear normally.
