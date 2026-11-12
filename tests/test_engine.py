@@ -428,3 +428,34 @@ def test_clear_history_preserves_transfer_tracking_and_backups(tmp_path):
     assert [p.read_bytes() for p in archive_logs]==log_contents
     engine.run_job(job,{})
     assert not [e for e in store.history() if e['event']=='transferred']
+
+
+def test_copy_with_backup_does_not_repeat_events_on_rescan(tmp_path):
+    source,store,job,remote,engine=setup(tmp_path,'copy',True)
+    engine.run_job(job,{})
+    events_before=[e for e in store.history() if e['event'] in ('transferred','backup_verified')]
+    assert len(events_before)==2
+    engine.run_job(job,{})
+    events_after=[e for e in store.history() if e['event'] in ('transferred','backup_verified')]
+    assert len(events_after)==2
+
+
+def test_missing_backup_is_restored_without_overwriting_destination(tmp_path):
+    source,store,job,remote,engine=setup(tmp_path,'copy',True)
+    engine.run_job(job,{})
+    archive=next((tmp_path/'backup').rglob('a.txt'))
+    archive.unlink()
+    engine.run_job(job,{})
+    assert archive.read_bytes()==b'hello'
+    assert remote.path('a.txt').read_bytes()==b'hello'
+
+
+def test_modified_backup_conflict_does_not_silently_skip(tmp_path):
+    source,store,job,remote,engine=setup(tmp_path,'copy',True)
+    engine.run_job(job,{})
+    archive=next((tmp_path/'backup').rglob('a.txt'))
+    archive.write_bytes(b'tampered')
+    with pytest.raises(IOError,match='Backup conflict'):
+        engine.run_job(job,{})
+    assert archive.read_bytes()==b'tampered'
+    assert source.joinpath('a.txt').read_bytes()==b'hello'
