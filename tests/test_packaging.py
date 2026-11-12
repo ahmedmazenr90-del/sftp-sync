@@ -44,12 +44,14 @@ def test_installer_payload_has_app_service_runtime_and_no_user_batch_files(tmp_p
         (tmp_path/'dist/SftpSync'/filename).write_bytes(b'fixture')
     (tmp_path/'installer').mkdir()
     (tmp_path/'installer/Service.ps1').write_text('fixture')
+    (tmp_path/'installer/Service.cmd').write_text('fixture')
     (tmp_path/'docs').mkdir()
     target=package(tmp_path)
     assert (target/'SftpSync.exe').exists()
     assert (target/'SftpSync.Service.exe').exists()
     assert (target/'runtime/python313.dll').exists()
     assert (target/'support/Service.ps1').exists()
+    assert (target/'support/Service.cmd').exists()
     assert not list(target.rglob('*.bat'))
 
 
