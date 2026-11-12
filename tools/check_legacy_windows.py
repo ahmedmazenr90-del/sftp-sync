@@ -9,6 +9,11 @@ import sys
 
 MIN_TARGET = (6, 3)
 SUFFIXES = {".exe", ".dll", ".pyd"}
+# These are OS-provided API-set/UCRT compatibility forwarders. Their Windows 10
+# PE header version alone does not establish a Windows 10 OS requirement.
+# Verify the Universal CRT update and API availability on the target machine.
+OS_FORWARDER_NAMES = {"ucrtbase.dll"}
+OS_FORWARDER_PREFIXES = ("api-ms-win-", "ext-ms-win-")
 
 
 def pe_minimums(path: Path):
@@ -43,8 +48,12 @@ def check(root: Path):
     if not candidates:
         raise ValueError(f"No compiled Windows binaries found under {root}")
     failures = []
+    forwarders = []
     for path in candidates:
         os_version, subsystem_version = pe_minimums(path)
+        if path.name.lower() in OS_FORWARDER_NAMES or path.name.lower().startswith(OS_FORWARDER_PREFIXES):
+            forwarders.append((path, os_version, subsystem_version))
+            continue
         if os_version > MIN_TARGET or subsystem_version > MIN_TARGET:
             failures.append(
                 f"{path}: declared OS {os_version[0]}.{os_version[1]}, "
@@ -55,7 +64,9 @@ def check(root: Path):
             "Windows Server 2012 R2 (NT 6.3) incompatible PE headers:\n"
             + "\n".join(failures)
         )
-    print(f"PASS: {len(candidates)} PE files declare OS/subsystem versions <= 6.3.")
+    print(f"PASS: {len(candidates) - len(forwarders)} PE files declare OS/subsystem versions <= 6.3.")
+    print(f"INFO: {len(forwarders)} OS API-set/UCRT forwarder files excluded from header-only minimum check.")
+    print("On Server 2012 R2 confirm KB2919355 and KB2999226 (Universal CRT) are present.")
     print("NOTE: Validate native APIs, service and SFTP on actual Server 2012 R2 before release.")
 
 
