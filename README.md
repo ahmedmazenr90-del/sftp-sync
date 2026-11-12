@@ -1,6 +1,6 @@
 # SFTP Sync — install with Setup.exe
 
-The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.5** produces one installer:
+The build now follows the same **Inno Setup installer** approach as Advanced MC. **Version 0.3.6** produces one installer:
 
 ```text
 release\Setup.exe
