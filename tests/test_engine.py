@@ -386,9 +386,15 @@ def test_download_move_then_local_move_then_backup_upload(tmp_path):
     engine.run_job(download,server)
     assert (stage/'order.txt').read_bytes()==b'order'
     assert not source.exists('order.txt')
+    # Download produced a new local file. Simulate its settling before the
+    # next scheduled local job scan rather than processing it immediately.
+    os.utime(stage/'order.txt',(1,1))
     engine.run_job(move,None)
     assert not (stage/'order.txt').exists()
     assert (order/'order.txt').read_bytes()==b'order'
+    # The staging move creates a new destination file subject to source-age
+    # protection in the next upload job.
+    os.utime(order/'order.txt',(1,1))
     engine.run_job(backup,server)
     assert not (order/'order.txt').exists()
     assert archive.path('order.txt').read_bytes()==b'order'
@@ -396,6 +402,11 @@ def test_download_move_then_local_move_then_backup_upload(tmp_path):
 
 def test_clear_history_preserves_transfer_tracking_and_backups(tmp_path):
     source,store,job,remote,engine=setup(tmp_path,'copy',True)
+    # Daily audit files are written only for a job registered in settings.
+    # setup() creates the job object but does not persist its configuration.
+    server={'id':'s','host':'example.invalid','username':'user',
+            'fingerprint':'SHA256:trusted','key_path':'key'}
+    store.save({'servers':[server],'jobs':[job]})
     engine.run_job(job,{})
     assert store.history()
     with store.db() as c:
