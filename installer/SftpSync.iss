@@ -1,4 +1,4 @@
-#define AppVersion "0.3.6"
+#define AppVersion "0.3.7"
 #define RepoRoot SourcePath + ".."
 #define Payload RepoRoot + "\build\installer-payload"
 [Setup]
@@ -30,6 +30,7 @@ Name: desktopicon; Description: "Create a desktop shortcut"; Flags: checkedonce
 [Files]
 Source: "{#Payload}\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 Source: "{#Payload}\support\Service.ps1"; Flags: dontcopy
+Source: "{#Payload}\support\Service.cmd"; Flags: dontcopy
 [Icons]
 Name: "{group}\SFTP Sync"; Filename: "{app}\SftpSync.exe"; Parameters: "--ui"; WorkingDir: "{app}"
 Name: "{autodesktop}\SFTP Sync"; Filename: "{app}\SftpSync.exe"; Parameters: "--ui"; WorkingDir: "{app}"; Tasks: desktopicon
@@ -39,20 +40,38 @@ Filename: "{app}\SftpSync.exe"; Parameters: "--ui"; Description: "Open SFTP Sync
 [Code]
 var
   InstallationCompleted: Boolean;
+function LegacyServer: Boolean;
+begin
+  Result := GetWindowsVersion < $0A000000;
+end;
+
 function RunServiceHook(const Operation: String): Boolean;
 var
   ResultCode: Integer;
   ScriptPath: String;
+  Args: String;
+  Executable: String;
 begin
-  if Operation = 'Prepare' then
-    ScriptPath := ExpandConstant('{tmp}\Service.ps1')
-  else if Operation = 'Resume' then
-    ScriptPath := ExpandConstant('{tmp}\Service.ps1')
-  else
-    ScriptPath := ExpandConstant('{app}\support\Service.ps1');
-  Result := Exec(ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe'),
-    '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '" -Operation ' + Operation +
-    ' -InstallDir "' + ExpandConstant('{app}') + '" -StateFile "' + ExpandConstant('{tmp}\SftpSync-service-state.txt') + '"', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+  if LegacyServer then begin
+    if (Operation = 'Prepare') or (Operation = 'Resume') then
+      ScriptPath := ExpandConstant('{tmp}\Service.cmd')
+    else
+      ScriptPath := ExpandConstant('{app}\support\Service.cmd');
+    Executable := ExpandConstant('{sys}\cmd.exe');
+    Args := '/D /C ""' + ScriptPath + '" "' + Operation +
+      '" "' + ExpandConstant('{app}') + '" "' +
+      ExpandConstant('{tmp}\SftpSync-service-state.txt') + '""';
+  end else begin
+    if (Operation = 'Prepare') or (Operation = 'Resume') then
+      ScriptPath := ExpandConstant('{tmp}\Service.ps1')
+    else
+      ScriptPath := ExpandConstant('{app}\support\Service.ps1');
+    Executable := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+    Args := '-NoProfile -ExecutionPolicy Bypass -File "' + ScriptPath + '" -Operation ' + Operation +
+      ' -InstallDir "' + ExpandConstant('{app}') + '" -StateFile "' +
+      ExpandConstant('{tmp}\SftpSync-service-state.txt') + '"';
+  end;
+  Result := Exec(Executable, Args, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
   Result := Result and (ResultCode = 0);
 end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -63,7 +82,10 @@ begin
     which previously produced a misleading "Cannot stop" error. }
   if not RegKeyExists(HKLM, 'SYSTEM\CurrentControlSet\Services\SftpSync') then
     Exit;
-  ExtractTemporaryFile('Service.ps1');
+  if LegacyServer then
+    ExtractTemporaryFile('Service.cmd')
+  else
+    ExtractTemporaryFile('Service.ps1');
   if not RunServiceHook('Prepare') then
     Result := 'Cannot prepare the existing SFTP Sync service. Check %TEMP%\SftpSync-install-error.log and rerun setup.';
 end;
