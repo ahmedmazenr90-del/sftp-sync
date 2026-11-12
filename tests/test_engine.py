@@ -343,7 +343,7 @@ def test_local_destination_can_feed_separate_sftp_upload_job(tmp_path):
     validate({'servers':[server],'jobs':[j1,j2]})
 
 
-def test_download_staging_shared_with_local_copy_but_not_local_move(tmp_path):
+def test_download_staging_shared_with_local_copy_or_move(tmp_path):
     staging=tmp_path/'Order_Temp'
     order=tmp_path/'Order'
     download={'id':'download','server':'s','direction':'download','local':str(staging),
@@ -352,9 +352,43 @@ def test_download_staging_shared_with_local_copy_but_not_local_move(tmp_path):
            'remote':str(order),'mode':'copy','interval':300,'settle':30}
     server={'id':'s','host':'example.invalid','username':'user',
             'key_path':'key','fingerprint':'SHA256:trusted'}
-    validate({'servers':[server],'jobs':[download,local]})
-    validate({'servers':[server],'jobs':[local,download]})
+    for mode in ('copy','move'):
+        consumer={**local,'mode':mode}
+        validate({'servers':[server],'jobs':[download,consumer]})
+        validate({'servers':[server],'jobs':[consumer,download]})
+    # The handoff is exact-root only; no nesting or two local consumers.
     with pytest.raises(ValueError,match='non-overlapping'):
-        validate({'servers':[server],'jobs':[download,{**local,'mode':'move'}]})
+        validate({'servers':[server],'jobs':[download,{**local,'mode':'move','local':str(staging/'nested')}]})
     with pytest.raises(ValueError,match='non-overlapping'):
-        validate({'servers':[server],'jobs':[download,{**local,'local':str(staging/'nested')}]})
+        validate({'servers':[server],'jobs':[download,local,{**local,'id':'other','mode':'move'}]})
+
+
+def test_download_move_then_local_move_then_backup_upload(tmp_path):
+    source=Local(tmp_path/'oracle_order')
+    source.path('order.txt').write_bytes(b'order')
+    os.utime(source.path('order.txt'),(1,1))
+    stage=tmp_path/'Order_Temp'
+    order=tmp_path/'Order'
+    archive=Local(tmp_path/'oracle_backup')
+    store=Store(tmp_path/'state')
+    download={'id':'download','server':'s','direction':'download','local':str(stage),
+              'remote':'/Order','mode':'move','interval':300,'settle':1}
+    move={'id':'move','server':'','direction':'local','local':str(stage),
+          'remote':str(order),'mode':'move','interval':300,'settle':1}
+    backup={'id':'backup','server':'s','direction':'upload','local':str(order),
+            'remote':'/Backup/Order','mode':'move','interval':300,'settle':1}
+    server={'id':'s','host':'example.invalid','username':'u',
+            'fingerprint':'SHA256:trusted','key_path':'key'}
+    validate({'servers':[server],'jobs':[download,move,backup]})
+    def connect(server,path):
+        return source if path=='/Order' else archive
+    engine=Engine(store,connect)
+    engine.run_job(download,server)
+    assert (stage/'order.txt').read_bytes()==b'order'
+    assert not source.exists('order.txt')
+    engine.run_job(move,None)
+    assert not (stage/'order.txt').exists()
+    assert (order/'order.txt').read_bytes()==b'order'
+    engine.run_job(backup,server)
+    assert not (order/'order.txt').exists()
+    assert archive.path('order.txt').read_bytes()==b'order'
